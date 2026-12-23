@@ -15,7 +15,12 @@ dependencies = [
 minus-eins = "minus_eins.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.9"]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=8",
+    "ruff>=0.9",
+    "zizmor>=1.33.1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -32,3 +37,8 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"

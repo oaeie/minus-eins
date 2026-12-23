@@ -4,18 +4,18 @@ import pytest
 
 from minus_eins.erkennen import ErkennungFehlgeschlagen
 from minus_eins.messen import faelle_laden, messen
-from minus_eins.modelle import Erkennung, Verbrauch
+from minus_eins.modelle import Erkennung, Kategorie, Sicherheit, Verbrauch, Zustand
 
 BEISPIEL = Path(__file__).parent.parent / "testset" / "beispiel.csv"
 
 
-def antwort(gegenstand: str, kategorie: str, akku: bool = False):
+def antwort(gegenstand: str, kategorie: str, akku: bool = False) -> tuple[Erkennung, Verbrauch]:
     erkennung = Erkennung(
         gegenstand=gegenstand,
-        kategorie=kategorie,
-        zustand="gebraucht",
+        kategorie=Kategorie(kategorie),
+        zustand=Zustand.GEBRAUCHT,
         enthaelt_akku=akku,
-        sicherheit="hoch",
+        sicherheit=Sicherheit.HOCH,
     )
     return erkennung, Verbrauch(input_tokens=1000, output_tokens=100, millisekunden=800)
 
