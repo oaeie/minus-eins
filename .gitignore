@@ -11,6 +11,7 @@ Pulumi.*.yaml
 testset/fotos/*
 !testset/fotos/.gitkeep
 testset/faelle.csv
+testset/suchfaelle.csv
 ergebnisse/
 daten/
 
