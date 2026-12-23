@@ -133,6 +133,7 @@ def test_median_ignores_failures():
         ("Akku-Bohrmaschine", True),  # a hyphen separates words
         ("alter Akku", True),
         ("Akkuschrauber", False),  # decision D6: no part of a word
+        ("Laptopakku", True),  # the head of a German compound comes last
         ("AKKU", True),
     ],
 )
@@ -146,3 +147,26 @@ def test_name_must_match_whole_words(item, expected):
         confidence=Confidence.HIGH,
     )
     assert Result(case=case, recognition=recognition, usage=Usage()).name_ok is expected
+
+
+def result_for(case_category, case_battery, rec_category, rec_battery, confidence=Confidence.HIGH):
+    case = Case(file="a.jpg", names=["Auto"], category=case_category, has_battery=case_battery)
+    rec = Recognition(
+        item="Auto",
+        category=rec_category,
+        condition=Condition.USED,
+        has_battery=rec_battery,
+        confidence=confidence,
+    )
+    return Result(case=case, recognition=rec, usage=Usage())
+
+
+def test_toy_with_battery_is_missed_only_without_battery():
+    assert not result_for(Category.TOY, True, Category.TOY, True).missed_hazard
+    assert result_for(Category.TOY, True, Category.TOY, False).missed_hazard
+
+
+def test_uncertain_answers_are_counted():
+    sure = result_for(Category.TOY, False, Category.TOY, False)
+    unsure = result_for(Category.TOY, False, Category.TOY, False, Confidence.LOW)
+    assert not sure.uncertain and unsure.uncertain

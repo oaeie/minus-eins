@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { Analysis } from './api/types'
-import { ACTION, ROUTE, WASTE_GUIDE_URL } from './labels'
+import { ACTION, ROUTE, WASTE_ADVICE_URL, WASTE_GUIDE_URL } from './labels'
 
 interface Props {
   analysis: Analysis
@@ -8,11 +8,55 @@ interface Props {
   notice?: string
   onApprove: () => void
   onDiscard: () => void
+  onAcknowledge: () => void
   onNewPhoto: () => void
+  onCancel: () => void
+}
+
+// Opens in a new tab; screen readers hear that, sighted users see the arrow.
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}{' '}
+      <span aria-hidden="true">↗</span>
+      <span className="visually-hidden">(öffnet neuen Tab)</span>
+    </a>
+  )
+}
+
+// A button that stays focusable while locked: `disabled` would drop the keyboard focus to the
+// page, and a screen reader would hear nothing. aria-disabled keeps it, the guard ignores taps.
+function LockableButton(props: {
+  busy: boolean
+  primary?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className={props.primary ? 'primary' : undefined}
+      aria-disabled={props.busy || undefined}
+      onClick={() => {
+        if (!props.busy) props.onClick()
+      }}
+    >
+      {props.children}
+    </button>
+  )
 }
 
 // Shows proposal and check. Approval is only possible when the fixed rules allow it.
-export function Result({ analysis, busy = false, notice, onApprove, onDiscard, onNewPhoto }: Props) {
+export function Result({
+  analysis,
+  busy = false,
+  notice,
+  onApprove,
+  onDiscard,
+  onAcknowledge,
+  onNewPhoto,
+  onCancel,
+}: Props) {
   const { recognition, proposal, check } = analysis
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -28,12 +72,16 @@ export function Result({ analysis, busy = false, notice, onApprove, onDiscard, o
         : 'Nicht sicher erkannt'
 
   return (
-    <section className="card" aria-labelledby={headingId} aria-busy={busy}>
+    <section className="card" aria-labelledby={headingId}>
       <h2 id={headingId} ref={heading} tabIndex={-1}>
         {title}
       </h2>
 
-      {notice && <p className="notice">{notice}</p>}
+      {notice && (
+        <p className="notice" role="alert">
+          {notice}
+        </p>
+      )}
 
       {check.status === 'approval_possible' && (
         <>
@@ -48,19 +96,17 @@ export function Result({ analysis, busy = false, notice, onApprove, onDiscard, o
               <blockquote>
                 {proposal.citation.waste_type}: {proposal.citation.disposal}
               </blockquote>
-              <a href={WASTE_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                Im Abfall-ABC nachlesen
-              </a>
+              <ExternalLink href={WASTE_GUIDE_URL}>Im Abfall-ABC nachlesen</ExternalLink>
             </figure>
           )}
           <p className="hint">Die App verschickt nichts und stellt nichts ein. Du entscheidest.</p>
           <div className="buttons">
-            <button type="button" className="primary" onClick={onApprove} disabled={busy}>
-              {busy ? 'Wird gespeichert …' : 'Freigeben'}
-            </button>
-            <button type="button" onClick={onDiscard} disabled={busy}>
+            <LockableButton primary busy={busy} onClick={onApprove}>
+              {busy ? 'Speichert …' : 'Freigeben'}
+            </LockableButton>
+            <LockableButton busy={busy} onClick={onDiscard}>
               Verwerfen
-            </button>
+            </LockableButton>
           </div>
         </>
       )}
@@ -69,14 +115,15 @@ export function Result({ analysis, busy = false, notice, onApprove, onDiscard, o
         <>
           <p>{check.reason}</p>
           <p>
-            <a href={WASTE_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-              Im Abfall-ABC nachlesen
-            </a>
+            <ExternalLink href={WASTE_ADVICE_URL}>Kontakt zur Abfallberatung</ExternalLink>
+          </p>
+          <p>
+            <ExternalLink href={WASTE_GUIDE_URL}>Im Abfall-ABC nachlesen</ExternalLink>
           </p>
           <div className="buttons">
-            <button type="button" onClick={onDiscard} disabled={busy}>
-              Verstanden
-            </button>
+            <LockableButton busy={busy} onClick={onAcknowledge}>
+              {busy ? 'Speichert …' : 'Verstanden'}
+            </LockableButton>
           </div>
         </>
       )}
@@ -87,6 +134,9 @@ export function Result({ analysis, busy = false, notice, onApprove, onDiscard, o
           <div className="buttons">
             <button type="button" className="primary" onClick={onNewPhoto}>
               Neues Foto
+            </button>
+            <button type="button" onClick={onCancel}>
+              Abbrechen
             </button>
           </div>
         </>

@@ -20,5 +20,5 @@ regexes = ['''@bad-homburg\.de$''', '''@example\.(com|org)$''', '''@users\.norep
 
 [[rules]]
 id = "lokaler-pfad"
-description = "Pfad mit Benutzernamen"
-regex = '''/(Users|home)/[A-Za-z0-9._-]+/'''
+description = "Pfad mit Benutzernamen (macOS, Linux, Windows)"
+regex = '''(?i)(/(Users|home)/[A-Za-z0-9._-]+/|[A-Z]:\\{1,2}Users\\{1,2}[^\\\s]+)'''

@@ -3,7 +3,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from minus_eins.image import MAX_EDGE, prepare_photo
+from minus_eins.image import MAX_EDGE, PhotoUnreadable, prepare_photo
 
 ORIENTATION = 0x0112
 GPS = 0x8825
@@ -29,3 +29,29 @@ def test_rotates_correctly_and_removes_metadata(tmp_path):
     result = Image.open(BytesIO(prepare_photo(path)))
     assert result.size == (200, 400)
     assert not result.getexif()
+
+
+def test_accepts_bytes_as_from_an_upload(tmp_path):
+    buffer = BytesIO()
+    Image.new("RGB", (3000, 2000), "red").save(buffer, format="PNG")
+    out = Image.open(BytesIO(prepare_photo(buffer.getvalue())))
+    assert out.format == "JPEG" and max(out.size) == MAX_EDGE
+
+
+def test_not_an_image_is_unreadable():
+    with pytest.raises(PhotoUnreadable):
+        prepare_photo(b"no image at all")
+
+
+def test_decompression_bomb_is_unreadable(monkeypatch):
+    """A small file that would unpack into a huge image is refused before decoding."""
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    buffer = BytesIO()
+    Image.new("RGB", (40, 40)).save(buffer, format="PNG")  # 1600 pixels: above, not twice
+    with pytest.raises(PhotoUnreadable):
+        prepare_photo(buffer.getvalue())
+
+
+def test_missing_file_stays_a_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        prepare_photo(tmp_path / "nicht-da.jpg")

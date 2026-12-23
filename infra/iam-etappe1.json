@@ -2,13 +2,21 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "NurNova2LiteInDerEU",
+      "Sid": "NurDasEuProfilVonNova2Lite",
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": [
-        "arn:aws:bedrock:eu-central-1:<DEINE_KONTONUMMER>:inference-profile/eu.amazon.nova-2-lite-v1:0",
-        "arn:aws:bedrock:eu-*::foundation-model/amazon.nova-2-lite-v1:0"
-      ]
+      "Resource": "arn:aws:bedrock:eu-central-1:<DEINE_KONTONUMMER>:inference-profile/eu.amazon.nova-2-lite-v1:0"
+    },
+    {
+      "Sid": "ModellNurUeberDiesesProfil",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:eu-*::foundation-model/amazon.nova-2-lite-v1:0",
+      "Condition": {
+        "StringLike": {
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:eu-central-1:<DEINE_KONTONUMMER>:inference-profile/eu.amazon.nova-2-lite-v1:0"
+        }
+      }
     }
   ]
 }

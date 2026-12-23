@@ -4,7 +4,11 @@
 **Themen:** Integration, IAM, Datenschutz, Beobachtbarkeit.
 
 - [ ] Lambda mit API Gateway, asynchron (entschieden): `POST /api/analysis` startet und gibt die ID zurück, `GET /api/analysis/{id}` liefert Status oder Ergebnis. Grund: API Gateway bricht nach 29 s ab
-- [ ] Foto-Upload direkt nach S3 über signierte URL, automatische Löschung nach einem Tag. Presigned POST mit Größengrenze und `image/jpeg`, Schlüssel erzeugt der Server unter der Cognito-ID
+- [ ] Zwei Lambdas: eine nimmt an und antwortet sofort, eine analysiert (asynchron aufgerufen, `MaximumRetryAttempts=0` oder idempotent je Analyse, On-Failure-Ziel setzt den Status `failed`)
+- [ ] Zeitlimits neu: Bedrock-Aufruf < Analyse-Lambda < Wartezeit der App (90 s); die Annahme-Lambda bleibt weit unter 29 s
+- [ ] Aufträge in DynamoDB mit TTL; `GET` liefert nur Analysen der eigenen Cognito-ID (sonst 404, Schutz gegen IDOR)
+- [ ] Foto-Upload direkt nach S3 über signierte URL. Presigned POST mit Größengrenze und `image/jpeg`, Schlüssel erzeugt der Server unter der Cognito-ID. Löschung per Lifecycle nach einem Tag; S3 führt sie verzögert aus, also „nach 1–2 Tagen“ zusagen
+- [ ] Bucket: Block Public Access, kein Versioning (sonst bleiben gelöschte Fotos), Bucket Policy mit `aws:SecureTransport`
 - [ ] Lambda entfernt Metadaten noch einmal (`prepare_photo`), bevor das Foto zu Bedrock geht: der Browser ist nicht die einzige Sicherung
 - [ ] Freigabe auf dem Server prüfen: nur bei gespeichertem Status `approval_possible`, idempotent je Analyse
 - [ ] Fehlerformat mit `retryable`, boto3 mit Standard-Retries, Zeitlimits Bedrock < Lambda < API Gateway
@@ -12,7 +16,8 @@
 - [ ] DynamoDB: Gegenstände, Zähler, Annahmestellen mit aktuellen Öffnungszeiten
 - [ ] Cognito mit genau einem Benutzer, Registrierung aus
 - [ ] React: Kamera, Ergebnis mit Textstelle, Freigabe, „Weg“-Animation, Zähler
-- [ ] CloudWatch: Kosten, Antwortzeit und Fehler pro Gegenstand
+- [ ] CloudWatch: Kosten, Antwortzeit und Fehler pro Gegenstand. Log-Retention 14 Tage, keine Fotos und keine Modellantworten im Log, Model Invocation Logging aus
+- [ ] Daten bleiben in der EU: nur `eu.*`-Profile, kein `global.*`; Strands bekommt `region_name` aus `.env`
 - [ ] Alles mit Pulumi auf- und abbaubar, Kontonummern und Domains nur in der Stack-Konfiguration (nicht in Git)
 
 **Entscheiden und abnehmen**

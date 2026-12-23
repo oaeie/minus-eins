@@ -47,6 +47,9 @@
 
 body {
   margin: 0;
+  /* Long German compounds ("Elektrokleingeräte") at large text sizes: hyphenate, else break. */
+  hyphens: auto;
+  overflow-wrap: break-word;
 }
 
 main {
@@ -56,6 +59,7 @@ main {
   padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
     max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* the column may shrink below its longest word */
   gap: 1rem;
 }
 
@@ -93,6 +97,7 @@ blockquote {
 
 .buttons {
   display: flex;
+  flex-wrap: wrap; /* large system fonts: buttons stack instead of scrolling sideways */
   gap: 0.5rem;
   margin-top: 1rem;
 }
@@ -122,13 +127,14 @@ button,
 }
 
 .buttons > * {
-  flex: 1; /* equal widths: fewer taps on the wrong button */
+  flex: 1 1 8rem; /* equal widths: fewer taps on the wrong button */
   min-height: 48px;
 }
 
-button:disabled {
-  opacity: 0.6;
+/* Locked while saving. Full contrast: the label ("Speichert …") is the feedback itself. */
+button[aria-disabled='true'] {
   cursor: progress;
+  border-style: dashed;
 }
 
 .hint,
@@ -147,6 +153,7 @@ figure {
   gap: 0.25rem;
 }
 
-h2:focus {
+h2:focus,
+.card:focus {
   outline: none; /* focused by the app for screen readers, not by the user */
 }

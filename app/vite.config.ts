@@ -7,8 +7,8 @@ import { defineConfig, type Plugin } from 'vitest/config'
 // frame-ancestors only works as a header: CloudFront sets it later (stage 4).
 const CSP = [
   "default-src 'self'",
-  "img-src 'self' blob: data:",
-  "connect-src 'self'",
+  "img-src 'self' blob:", // blob: for the photo preview; data: would allow injected images
+  "connect-src 'self'", // stage 4 adds the S3 upload origin here
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -38,6 +38,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    restoreMocks: true, // a spy never outlives its test, even when the test fails
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'], // e2e/ belongs to Playwright
   },

@@ -1,5 +1,6 @@
 """The command line glue: what it does before spending money, and how it reports."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +26,16 @@ def in_empty_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_aws_is_blocked_in_every_test():
     with pytest.raises(pytest.fail.Exception, match="AWS"):
         boto3.client("bedrock-runtime")
+
+
+def test_aws_is_blocked_even_through_botocore():
+    import botocore.session
+
+    client = botocore.session.get_session().create_client(
+        "sts", region_name="eu-central-1", aws_access_key_id="x", aws_secret_access_key="y"
+    )
+    with pytest.raises(pytest.fail.Exception, match="AWS"):
+        client.get_caller_identity()
 
 
 def test_evaluate_with_missing_photo_stops_before_connecting(monkeypatch, in_empty_folder):
@@ -121,3 +132,33 @@ def test_report_shows_parts_and_cost_only_with_both_prices(monkeypatch, capsys):
 def test_report_without_any_answer_has_no_median(capsys):
     cli._print_report(report(None), Path("results/x.json"))
     assert "Antwortzeit (Median): –" in capsys.readouterr().out
+
+
+def test_validation_error_ends_the_run(monkeypatch):
+    """A wrong model ID or a rejected schema would fail all cases the same way."""
+
+    def invalid(*args):
+        raise client_error("ValidationException")
+
+    monkeypatch.setattr(cli, "recognize", invalid)
+    with pytest.raises(ClientError):
+        cli._recognize_case(None, "model", b"jpeg")
+
+
+def test_only_the_env_file_of_the_working_folder_is_read(monkeypatch, in_empty_folder):
+    """find_dotenv would climb up to a parent folder and load the real .env of the repo."""
+    (in_empty_folder / ".env").write_text("MODEL_ID=from-parent\n", encoding="utf-8")
+    child = in_empty_folder / "child"
+    child.mkdir()
+    monkeypatch.chdir(child)
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "schema"])
+    monkeypatch.setattr(cli, "write_schema", lambda path: None)
+    cli.main()
+    assert "MODEL_ID" not in os.environ
+
+
+def test_unreadable_photo_ends_with_a_clear_message(monkeypatch, in_empty_folder):
+    (in_empty_folder / "kaputt.jpg").write_bytes(b"no image")
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "recognize", "kaputt.jpg"])
+    with pytest.raises(SystemExit, match="Foto nicht lesbar"):
+        cli.main()

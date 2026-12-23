@@ -18,11 +18,42 @@ export class PhotoError extends Error {
   }
 }
 
+// The analysis was started, but the answer did not arrive (connection lost, took too long).
+// It keeps running on the server: trying again asks for it by id, without a new upload.
+export class AnalysisInterrupted extends Error {
+  readonly id: string
+
+  constructor(id: string, options?: ErrorOptions) {
+    super(`Analyse ${id} unterbrochen`, options)
+    this.name = 'AnalysisInterrupted'
+    this.id = id
+  }
+}
+
+// The server finished the analysis with an error.
+export class AnalysisFailed extends Error {
+  readonly code: string
+  readonly retryable: boolean
+
+  constructor(code: string, retryable: boolean) {
+    super(`Analyse fehlgeschlagen: ${code}`)
+    this.name = 'AnalysisFailed'
+    this.code = code
+    this.retryable = retryable
+  }
+}
+
 export function userMessage(error: unknown): string {
   if (error instanceof PhotoError) {
-    return 'Dieses Foto kann ich nicht öffnen. Bitte direkt mit der Kamera aufnehmen.'
+    return 'Dieses Foto lässt sich nicht öffnen. Bitte direkt mit der Kamera aufnehmen.'
   }
-  if (error instanceof BackendError && (error.status === 429 || error.status === 503)) {
+  if (error instanceof AnalysisInterrupted) {
+    return 'Die Antwort ist nicht angekommen. „Nochmal versuchen“ fragt erneut nach, ohne neues Foto.'
+  }
+  const busy =
+    (error instanceof BackendError && (error.status === 429 || error.status === 503)) ||
+    (error instanceof AnalysisFailed && error.retryable)
+  if (busy) {
     return 'Gerade ist viel los. Bitte in einer Minute nochmal versuchen.'
   }
   // fetch rejects with a TypeError when there is no connection at all.

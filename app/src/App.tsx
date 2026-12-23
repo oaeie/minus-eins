@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { backend as realBackend, type Backend } from './api/client'
 import type { Analysis } from './api/types'
-import { userMessage } from './errors'
+import { AnalysisInterrupted, userMessage } from './errors'
 import { preparePhoto } from './image'
+import { itemsGone } from './labels'
 import { Result } from './Result'
 
 const COUNTER_KEY = 'minus-eins.gone'
@@ -31,13 +32,18 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
   const [status, setStatus] = useState('') // read out by screen readers, not shown
   const input = useRef<HTMLInputElement>(null)
   const photoButton = useRef<HTMLButtonElement>(null)
-  const errorButton = useRef<HTMLButtonElement>(null)
+  const loadingCard = useRef<HTMLParagraphElement>(null)
+  const errorCard = useRef<HTMLElement>(null)
   const returnedToStart = useRef(false)
+  const errorTitle = useId()
+  const errorText = useId()
 
+  // Focus follows the content, so screen readers read what just appeared.
   useEffect(() => {
-    if (state.kind === 'error') errorButton.current?.focus()
+    if (state.kind === 'loading') loadingCard.current?.focus()
+    if (state.kind === 'error') errorCard.current?.focus()
     if (state.kind === 'start' && returnedToStart.current) photoButton.current?.focus()
-  }, [state])
+  }, [state.kind])
 
   function fail(error: unknown, retry?: () => void) {
     console.error(error)
@@ -45,17 +51,27 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
     setState({ kind: 'error', message: userMessage(error), retry })
   }
 
-  async function analyze(photo: Blob) {
+  async function run(work: () => Promise<Analysis>, again: () => void) {
     setState({ kind: 'loading' })
-    setStatus('Wird erkannt …')
     try {
-      const analysis = await backend.analyze(photo)
-      setStatus('')
+      const analysis = await work()
       setState({ kind: 'result', analysis })
     } catch (error) {
-      // The prepared photo is kept, so trying again does not need a new photo.
-      fail(error, () => void analyze(photo))
+      // An analysis that was started keeps running on the server: ask for it again instead of
+      // uploading anew and paying for a second model call.
+      const retry =
+        error instanceof AnalysisInterrupted ? () => void resume(error.id) : again
+      fail(error, retry)
     }
+  }
+
+  function analyze(photo: Blob) {
+    // The prepared photo is kept, so trying again does not need a new photo.
+    return run(() => backend.analyze(photo), () => void analyze(photo))
+  }
+
+  function resume(id: string) {
+    return run(() => backend.resume(id), () => void resume(id))
   }
 
   async function photoSelected(file: File | undefined) {
@@ -71,17 +87,15 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
     await analyze(photo)
   }
 
-  async function decide(analysis: Analysis, approved: boolean) {
+  async function decide(analysis: Analysis, approved: boolean, done: string) {
     setState({ kind: 'deciding', analysis })
+    setStatus('Speichert …')
     try {
       await backend.decide({ id: analysis.id, approved })
     } catch (error) {
       console.error(error)
-      setState({
-        kind: 'result',
-        analysis,
-        notice: 'Nicht gespeichert. Bitte nochmal tippen.',
-      })
+      setStatus('')
+      setState({ kind: 'result', analysis, notice: 'Nicht gespeichert. Bitte nochmal tippen.' })
       return
     }
     if (approved) {
@@ -89,9 +103,9 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
       const count = gone + 1
       localStorage.setItem(COUNTER_KEY, String(count))
       setGone(count)
-      setStatus(`Freigegeben. ${count} Gegenstände weg.`)
+      setStatus(`${done} ${itemsGone(count)}.`)
     } else {
-      setStatus('Verworfen.')
+      setStatus(done)
     }
     toStart()
   }
@@ -112,7 +126,7 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
         <h1>Minus Eins</h1>
         <p className="counter">
           <span aria-hidden="true">{gone} weg</span>
-          <span className="visually-hidden">{gone} Gegenstände weg</span>
+          <span className="visually-hidden">{itemsGone(gone)}</span>
         </p>
       </header>
 
@@ -136,18 +150,23 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
       />
 
       {state.kind === 'start' && (
-        <button
-          ref={photoButton}
-          type="button"
-          className="primary large"
-          onClick={() => input.current?.click()}
-        >
-          Foto machen
-        </button>
+        <>
+          <button
+            ref={photoButton}
+            type="button"
+            className="primary large"
+            onClick={() => input.current?.click()}
+          >
+            Foto machen
+          </button>
+          <p className="hint">
+            Foto machen, Vorschlag bekommen: verkaufen, spenden oder richtig entsorgen.
+          </p>
+        </>
       )}
 
       {state.kind === 'loading' && (
-        <p className="card" aria-hidden="true">
+        <p className="card" ref={loadingCard} tabIndex={-1}>
           Wird erkannt …
         </p>
       )}
@@ -157,27 +176,32 @@ export default function App({ backend = realBackend(), prepare = preparePhoto }:
           analysis={state.analysis}
           busy={state.kind === 'deciding'}
           notice={state.kind === 'result' ? state.notice : undefined}
-          onApprove={() => void decide(state.analysis, true)}
-          onDiscard={() => void decide(state.analysis, false)}
+          onApprove={() => void decide(state.analysis, true, 'Freigegeben.')}
+          onDiscard={() => void decide(state.analysis, false, 'Verworfen.')}
+          onAcknowledge={() => void decide(state.analysis, false, 'Erledigt.')}
           onNewPhoto={takePhoto}
+          onCancel={toStart}
         />
       )}
 
       {state.kind === 'error' && (
-        <section className="card" role="alert">
-          <h2>Das hat nicht geklappt</h2>
-          <p>{state.message}</p>
+        // Focused as a whole: the screen reader reads title and message together, once.
+        <section
+          className="card"
+          ref={errorCard}
+          tabIndex={-1}
+          aria-labelledby={errorTitle}
+          aria-describedby={errorText}
+        >
+          <h2 id={errorTitle}>Das hat nicht geklappt</h2>
+          <p id={errorText}>{state.message}</p>
           <div className="buttons">
             {state.retry && (
-              <button ref={errorButton} type="button" className="primary" onClick={state.retry}>
+              <button type="button" className="primary" onClick={state.retry}>
                 Nochmal versuchen
               </button>
             )}
-            <button
-              ref={state.retry ? undefined : errorButton}
-              type="button"
-              onClick={takePhoto}
-            >
+            <button type="button" onClick={takePhoto}>
               Neues Foto
             </button>
           </div>

@@ -2,13 +2,19 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EXAMPLES } from './api/mock'
 import type { Analysis } from './api/types'
-import { WASTE_GUIDE_URL } from './labels'
+import { WASTE_ADVICE_URL, WASTE_GUIDE_URL } from './labels'
 import { Result } from './Result'
 
 const [approval, referral, newPhoto] = EXAMPLES as [Analysis, Analysis, Analysis]
 
 function show(analysis: Analysis, extra: { busy?: boolean; notice?: string } = {}) {
-  const handlers = { onApprove: vi.fn(), onDiscard: vi.fn(), onNewPhoto: vi.fn() }
+  const handlers = {
+    onApprove: vi.fn(),
+    onDiscard: vi.fn(),
+    onAcknowledge: vi.fn(),
+    onNewPhoto: vi.fn(),
+    onCancel: vi.fn(),
+  }
   render(<Result analysis={analysis} {...extra} {...handlers} />)
   return { user: userEvent.setup(), ...handlers }
 }
@@ -26,10 +32,10 @@ describe('approval possible', () => {
     expect(result).toHaveTextContent('Kleine Elektrogeräte nimmt der Wertstoffhof an.')
     expect(result).toHaveTextContent('Laut Abfall-ABC Bad Homburg:')
     expect(result).toHaveTextContent('Elektrokleingeräte: Wertstoffhof')
-    expect(within(result).getByRole('link', { name: 'Im Abfall-ABC nachlesen' })).toHaveAttribute(
-      'href',
-      WASTE_GUIDE_URL,
-    )
+    const link = within(result).getByRole('link', { name: /Im Abfall-ABC nachlesen/ })
+    expect(link).toHaveAttribute('href', WASTE_GUIDE_URL)
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer') // the city page gets no handle back
+    expect(link).toHaveAccessibleName('Im Abfall-ABC nachlesen (öffnet neuen Tab)')
   })
 
   it('says that nothing happens without the user', () => {
@@ -46,18 +52,22 @@ describe('approval possible', () => {
     expect(onNewPhoto).not.toHaveBeenCalled()
   })
 
-  it('while saving, both buttons are locked', async () => {
-    const { user, onApprove } = show(approval, { busy: true })
-    const approve = screen.getByRole('button', { name: 'Wird gespeichert …' })
-    expect(approve).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Verwerfen' })).toBeDisabled()
+  it('while saving, both buttons are locked but stay focusable', async () => {
+    const { user, onApprove, onDiscard } = show(approval, { busy: true })
+    const approve = screen.getByRole('button', { name: 'Speichert …' })
+    const discard = screen.getByRole('button', { name: 'Verwerfen' })
+    expect(approve).toHaveAttribute('aria-disabled', 'true')
+    expect(discard).toHaveAttribute('aria-disabled', 'true')
+    expect(approve).toBeEnabled() // focusable: `disabled` would drop the keyboard focus
     await user.click(approve)
+    await user.click(discard)
     expect(onApprove).not.toHaveBeenCalled()
+    expect(onDiscard).not.toHaveBeenCalled()
   })
 
-  it('shows a notice when given', () => {
+  it('announces a notice when given', () => {
     show(approval, { notice: 'Nicht gespeichert. Bitte nochmal tippen.' })
-    expect(screen.getByText('Nicht gespeichert. Bitte nochmal tippen.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Nicht gespeichert. Bitte nochmal tippen.')
   })
 
   it('selling needs neither route nor citation', () => {
@@ -78,7 +88,11 @@ describe('referral', () => {
     show(referral)
     const result = region('Akku')
     expect(result).toHaveTextContent('Abfallberatung')
-    expect(within(result).getByRole('link', { name: 'Im Abfall-ABC nachlesen' })).toBeInTheDocument()
+    expect(within(result).getByRole('link', { name: /Kontakt zur Abfallberatung/ })).toHaveAttribute(
+      'href',
+      WASTE_ADVICE_URL,
+    )
+    expect(within(result).getByRole('link', { name: /Im Abfall-ABC nachlesen/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
   })
 
@@ -87,11 +101,20 @@ describe('referral', () => {
     expect(region('Akku')).not.toHaveTextContent('Restmülltonne')
   })
 
-  it('"Verstanden" discards', async () => {
-    const { user, onDiscard, onApprove } = show(referral)
+  it('"Verstanden" acknowledges', async () => {
+    const { user, onAcknowledge, onDiscard, onApprove } = show(referral)
     await user.click(screen.getByRole('button', { name: 'Verstanden' }))
-    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(onAcknowledge).toHaveBeenCalledOnce()
+    expect(onDiscard).not.toHaveBeenCalled()
     expect(onApprove).not.toHaveBeenCalled()
+  })
+
+  it('"Verstanden" is locked while saving', async () => {
+    const { user, onAcknowledge } = show(referral, { busy: true })
+    const button = screen.getByRole('button', { name: 'Speichert …' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    await user.click(button)
+    expect(onAcknowledge).not.toHaveBeenCalled()
   })
 })
 
@@ -115,11 +138,16 @@ describe('new photo', () => {
     expect(screen.getByRole('heading', { name: 'Mehrere Gegenstände' })).toBeInTheDocument()
   })
 
-  it('asks for a new photo and offers nothing else', async () => {
-    const { user, onNewPhoto } = show(newPhoto)
+  it('asks for a new photo, or lets the user cancel, and offers nothing else', async () => {
+    const { user, onNewPhoto, onCancel } = show(newPhoto)
     expect(region('Nicht sicher erkannt')).toHaveTextContent('neues Foto')
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Neues Foto',
+      'Abbrechen',
+    ])
     await user.click(screen.getByRole('button', { name: 'Neues Foto' }))
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }))
     expect(onNewPhoto).toHaveBeenCalledOnce()
+    expect(onCancel).toHaveBeenCalledOnce()
   })
 })

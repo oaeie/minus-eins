@@ -77,10 +77,21 @@ def parse_entries(html: str, as_of: date) -> list[WasteEntry]:
     ]
 
 
+# The page is a few hundred KB. More, or a redirect elsewhere, is not the page we know.
+MAX_BYTES = 5_000_000
+ALLOWED_PREFIX = "https://www.bad-homburg.de/"
+
+
 def _download(url: str) -> str:
     request = urllib.request.Request(url, headers={"User-Agent": "minus-eins-demo"})
     with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode("utf-8")
+        final_url = response.geturl()
+        if not final_url.startswith(ALLOWED_PREFIX):
+            raise ValueError(f"Umleitung auf eine fremde Adresse: {final_url}")
+        body = response.read(MAX_BYTES + 1)
+    if len(body) > MAX_BYTES:
+        raise ValueError("Seite größer als erwartet, Abbruch.")
+    return body.decode("utf-8")
 
 
 def fetch(url: str, as_of: date, download: Callable[[str], str] = _download) -> list[WasteEntry]:
@@ -97,6 +108,25 @@ def ensure_current(entries: list[WasteEntry], today: date) -> None:
             f"Abfall-ABC ist älter als 12 Monate (Stand {oldest.isoformat()}). "
             "Bitte mit `minus-eins fetch-waste-guide` neu laden."
         )
+
+
+def load_csv(path: Path) -> list[WasteEntry]:
+    with path.open(encoding="utf-8", newline="") as file:
+        return [
+            WasteEntry(
+                waste_type=row["waste_type"],
+                disposal=row["disposal"],
+                as_of=date.fromisoformat(row["as_of"]),
+            )
+            for row in csv.DictReader(file, delimiter=";")
+        ]
+
+
+def load_guide(path: Path, today: date) -> dict[str, WasteEntry]:
+    """The one way to get the guide for `check`: refuses outdated or ambiguous data."""
+    entries = load_csv(path)
+    ensure_current(entries, today)
+    return lookup(entries)
 
 
 def lookup(entries: list[WasteEntry]) -> dict[str, WasteEntry]:

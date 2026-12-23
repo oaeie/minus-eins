@@ -4,9 +4,13 @@ These rules live in code on purpose, not in the prompt: they always apply the sa
 what the model writes or what a photo says. When in doubt, referral to the city's waste advice
 service wins. Source of the rules: docs/konzept.md, section "Feste Regeln".
 
-The model's citation is never trusted as such: it is looked up in the real waste guide, and the
-proposed route must follow from the city's text. The reasons are shown to the user and therefore
-stay in German.
+Two things from the model are never trusted as such:
+- the citation: it is looked up in the real waste guide, and the route must follow from the
+  city's text;
+- the category: whether an item is hazardous also follows from words in its name and in the
+  cited entry, so a wrong category (or a note on the photo) cannot talk a battery down.
+
+The reasons are shown to the user and therefore stay in German.
 """
 
 import re
@@ -16,6 +20,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from minus_eins.models import (
+    HAZARDOUS,
     HOUSEHOLD_BINS,
     Action,
     Category,
@@ -33,8 +38,8 @@ R = DisposalRoute
 COOLING_DEVICE_ROUTES = frozenset({R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ})
 
 # Where hazardous items may go at all (positive list). A real citation is not enough: the model
-# could cite an unrelated entry, e.g. "Laub → Grünabfuhr" for a battery. Cooling and heating
-# devices have their own rule below.
+# could cite an unrelated entry, e.g. "Laub → Grünabfuhr" for a battery. An item with several
+# hazards must fit every list. Cooling and heating devices have their own rule below.
 ALLOWED_ROUTES: dict[Category, frozenset[DisposalRoute]] = {
     Category.BATTERY: frozenset({R.RECYCLING_CENTER, R.RETAILER, R.HAZARDOUS_WASTE_COLLECTION}),
     Category.ELECTRICAL_DEVICE: frozenset(
@@ -57,14 +62,40 @@ HOUSEHOLD_BIN_EXCEPTIONS: dict[tuple[Category, str], DisposalRoute] = {
     (Category.LIGHTING, "Halogenlampen"): R.RESIDUAL_WASTE_BIN,
 }
 
+# Hazard signs in an item name or a waste type, independent of the model's category.
+# Errs on the side of "hazardous": a false alarm costs a referral, a miss could cost a fire.
+_HAZARD_WORDS: list[tuple[str, Category]] = [
+    (r"akku|batterie|knopfzelle|powerbank", Category.BATTERY),
+    (r"kühl|gefrier|klimager|ölradiator|nachtspeicher", Category.COOLING_HEATING_DEVICE),
+    (r"lampe|leuchtmittel|leuchtstoff|neonröhre|glühbirne", Category.LIGHTING),
+    (
+        r"farbe|\black|lasur|chemikal|lösungsmittel|spraydose|kleber|säure|lauge|pestizid",
+        Category.PAINT_CHEMICAL,
+    ),
+    (r"elektr|ladegerät|netzteil", Category.ELECTRICAL_DEVICE),
+]
 
-def allowed_routes(recognition: Recognition) -> frozenset[DisposalRoute] | None:
-    """The positive list for this item, or None if it is not hazardous (or a cooling device)."""
-    routes = ALLOWED_ROUTES.get(recognition.category)
-    if recognition.has_battery and recognition.category != Category.COOLING_HEATING_DEVICE:
-        battery = ALLOWED_ROUTES[Category.BATTERY] | ALLOWED_ROUTES[Category.ELECTRICAL_DEVICE]
-        routes = battery if routes is None else routes | battery
-    return routes
+
+def hazard_categories(recognition: Recognition, entry: WasteEntry | None) -> frozenset[Category]:
+    """Every hazardous category the item may belong to: the model's view plus word signs."""
+    found = {recognition.category} & HAZARDOUS
+    if recognition.has_battery:
+        found.add(Category.BATTERY)
+    # The note in brackets ("Kühl- und Wärmegeräte nur …") describes other items, not this one.
+    texts = [recognition.item, re.sub(r"\(.*?\)", "", entry.waste_type) if entry else ""]
+    for text in texts:
+        for pattern, category in _HAZARD_WORDS:
+            if re.search(pattern, text.casefold()):
+                found.add(category)
+    return frozenset(found)
+
+
+def allowed_routes(categories: frozenset[Category]) -> frozenset[DisposalRoute] | None:
+    """Routes allowed for all these hazards, or None if none has a positive list."""
+    lists = [ALLOWED_ROUTES[c] for c in categories if c in ALLOWED_ROUTES]
+    if not lists:
+        return None
+    return frozenset.intersection(*lists)
 
 
 # Which words in the city's disposal text name which route. Text without a known word yields no
@@ -75,6 +106,8 @@ _ROUTE_WORDS: list[tuple[str, DisposalRoute]] = [
     (r"altpapier", DisposalRoute.PAPER_BIN),
     (r"gelber sack", DisposalRoute.YELLOW_BAG),
     (r"wertstoffhof", DisposalRoute.RECYCLING_CENTER),
+    # "stoffstation" also covers the city's typo "ertstoffstationen".
+    (r"stoffstation", DisposalRoute.GLASS_CONTAINER),
     (r"schadstoff", DisposalRoute.HAZARDOUS_WASTE_COLLECTION),
     (r"metallabfuhr", DisposalRoute.SCRAP_METAL_COLLECTION),
     (r"brandholz", DisposalRoute.LANDFILL_BRANDHOLZ),
@@ -92,10 +125,16 @@ _ROUTE_WORDS: list[tuple[str, DisposalRoute]] = [
     ),
 ]
 
+# A residual-waste route that only holds under a condition the photo cannot show, e.g.
+# "Kleinteile Restmülltonne" or "eingetrocknet Restmülltonne", is not a route for the item.
+_CONDITIONAL_RESIDUAL = re.compile(
+    r"(kleinteile|in kleinen teilen|eingetrocknet)\s+(restmüll|restabfälle)\w*"
+)
+
 
 def routes_for(disposal: str) -> frozenset[DisposalRoute]:
     """The routes the city's disposal text allows, e.g. "Sperrmüllabholung, Wertstoffhof"."""
-    text = disposal.casefold()
+    text = _CONDITIONAL_RESIDUAL.sub("", disposal.casefold())
     return frozenset(route for pattern, route in _ROUTE_WORDS if re.search(pattern, text))
 
 
@@ -119,14 +158,20 @@ def _referral(reason: str, rule: str) -> CheckResult:
     )
 
 
+def _normalize(text: str) -> str:
+    """Case, spaces and dashes as models tend to rewrite them; nothing that changes meaning."""
+    return " ".join(re.sub(r"[‐-―]", "-", text).casefold().split())
+
+
 def _verified_entry(
     citation: Citation | None, guide: Mapping[str, WasteEntry]
 ) -> WasteEntry | None:
-    """The city's entry the citation names, if it exists with exactly this disposal text."""
+    """The city's entry the citation names, if its disposal text matches as well."""
     if citation is None:
         return None
-    entry = guide.get(citation.waste_type)
-    if entry is None or entry.disposal != citation.disposal:
+    by_name = {_normalize(name): entry for name, entry in guide.items()}
+    entry = by_name.get(_normalize(citation.waste_type))
+    if entry is None or _normalize(entry.disposal) != _normalize(citation.disposal):
         return None
     return entry
 
@@ -151,41 +196,51 @@ def check(
             rule="multiple_items",
         )
 
+    entry = _verified_entry(proposal.citation, guide)
+    hazards = hazard_categories(recognition, entry)
+
     if proposal.action != Action.DISPOSE:
         verb = {Action.SELL: "Verkaufen", Action.DONATE: "Spenden"}[proposal.action]
-        if recognition.is_hazardous and recognition.condition == Condition.DAMAGED:
+        if hazards and recognition.condition == Condition.DAMAGED:
             # A damaged battery or device can catch fire or leak: not for the next owner.
             return _referral(
                 "Beschädigte Akkus, Elektrogeräte und Chemikalien nicht weitergeben.",
                 "no_reuse_of_damaged_hazardous",
             )
         reason = f"{verb} ist ohne Entsorgungsregel möglich."
-        if recognition.is_hazardous:
+        if hazards:
             reason += " Vorher prüfen, ob es sicher funktioniert und nichts ausläuft."
         return CheckResult(status=Status.APPROVAL_POSSIBLE, reason=reason)
 
     route = proposal.disposal_route
     if route is None:
-        return _referral("Für diesen Gegenstand ist keine passende Regel belegt.", "no_citation")
-
-    entry = _verified_entry(proposal.citation, guide)
+        return _referral("Für diesen Gegenstand ist kein Entsorgungsweg genannt.", "no_route")
 
     # Rule 1 before the citation rules, so the user learns the actual reason.
     # Hazardous items and electrical devices never go into a household bin, except where the
-    # city's own entry says so (HOUSEHOLD_BIN_EXCEPTIONS).
-    if recognition.is_hazardous and route in HOUSEHOLD_BINS:
+    # city's own entry says so (HOUSEHOLD_BIN_EXCEPTIONS) and the item has no other hazard.
+    if hazards and route in HOUSEHOLD_BINS:
         exception = (
-            not recognition.has_battery
-            and entry is not None
-            and HOUSEHOLD_BIN_EXCEPTIONS.get((recognition.category, entry.waste_type)) == route
+            entry is not None
+            and len(hazards) == 1
+            and HOUSEHOLD_BIN_EXCEPTIONS.get((next(iter(hazards)), entry.waste_type)) == route
         )
         if not exception:
             return _referral(
                 "Gefahrgut und Elektrogeräte gehören nie in den Hausmüll.",
                 "no_hazardous_in_household_bins",
             )
+    # Rule 2: cooling and heating devices only via scrap metal collection or landfill Brandholz.
+    elif Category.COOLING_HEATING_DEVICE in hazards:
+        if route not in COOLING_DEVICE_ROUTES:
+            return CheckResult(
+                status=Status.REFERRAL,
+                reason="Kühl- und Wärmegeräte nimmt nur die Metallabfuhr oder die Deponie "
+                "Brandholz an.",
+                rule="cooling_device_only_scrap_metal_or_landfill",
+            )
     else:
-        allowed = allowed_routes(recognition)
+        allowed = allowed_routes(hazards)
         if allowed is not None and route not in allowed:
             return _referral(
                 "Dieser Weg ist für Gefahrgut und Elektrogeräte nicht vorgesehen.",
@@ -204,18 +259,6 @@ def check(
         return _referral(
             "Der vorgeschlagene Weg passt nicht zur Regel im Abfall-ABC.",
             "route_not_in_citation",
-        )
-
-    # Rule 2: cooling and heating devices only via scrap metal collection or landfill Brandholz.
-    if (
-        recognition.category == Category.COOLING_HEATING_DEVICE
-        and route not in COOLING_DEVICE_ROUTES
-    ):
-        return CheckResult(
-            status=Status.REFERRAL,
-            reason="Kühl- und Wärmegeräte nimmt nur die Metallabfuhr oder die Deponie "
-            "Brandholz an.",
-            rule="cooling_device_only_scrap_metal_or_landfill",
         )
 
     # The reason quotes the city's text, never the model's.

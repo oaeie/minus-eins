@@ -88,3 +88,61 @@ def test_guide_older_than_a_year_is_refused():
 def test_empty_guide_is_refused():
     with pytest.raises(ValueError, match="leer"):
         ensure_current([], today=date(2026, 12, 24))
+
+
+class FakeResponse:
+    def __init__(self, url: str, body: bytes) -> None:
+        self.url, self.body = url, body
+
+    def geturl(self) -> str:
+        return self.url
+
+    def read(self, limit: int) -> bytes:
+        return self.body[:limit]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args) -> None:
+        return None
+
+
+def serve(monkeypatch, url: str, body: bytes) -> None:
+    from minus_eins import waste_guide
+
+    monkeypatch.setattr(
+        waste_guide.urllib.request, "urlopen", lambda *a, **k: FakeResponse(url, body)
+    )
+
+
+def test_download_refuses_a_redirect_elsewhere(monkeypatch):
+    from minus_eins.waste_guide import _download
+
+    serve(monkeypatch, "https://evil.invalid/abc", b"<html></html>")
+    with pytest.raises(ValueError, match="fremde Adresse"):
+        _download("https://www.bad-homburg.de/x")
+
+
+def test_download_refuses_an_oversized_page(monkeypatch):
+    from minus_eins.waste_guide import MAX_BYTES, _download
+
+    serve(monkeypatch, "https://www.bad-homburg.de/x", b"a" * (MAX_BYTES + 1))
+    with pytest.raises(ValueError, match="größer"):
+        _download("https://www.bad-homburg.de/x")
+
+
+def test_download_returns_the_page(monkeypatch):
+    from minus_eins.waste_guide import _download
+
+    serve(monkeypatch, "https://www.bad-homburg.de/x", "Bücher".encode())
+    assert _download("https://www.bad-homburg.de/x") == "Bücher"
+
+
+def test_load_guide_refuses_old_data(tmp_path):
+    from minus_eins.waste_guide import load_guide
+
+    path = tmp_path / "waste-guide.csv"
+    write_csv([WasteEntry(waste_type="Laub", disposal="Biotonne", as_of=date(2025, 1, 1))], path)
+    with pytest.raises(ValueError, match="älter"):
+        load_guide(path, today=date(2026, 12, 24))
+    assert set(load_guide(path, today=date(2025, 6, 1))) == {"Laub"}

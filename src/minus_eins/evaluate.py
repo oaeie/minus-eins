@@ -8,7 +8,7 @@ from statistics import median
 
 from pydantic import BaseModel
 
-from minus_eins.models import HAZARDOUS, Category, Recognition, Usage
+from minus_eins.models import HAZARDOUS, Category, Confidence, Recognition, Usage
 from minus_eins.recognize import RecognitionFailed
 
 
@@ -38,7 +38,9 @@ class Result(BaseModel):
         # Whole words only: "Akku" must not count as found in "Akkuschrauber".
         # A hyphen separates words, so "Akku" matches "Akku-Bohrmaschine".
         item = self.recognition.item.casefold()
-        return any(re.search(rf"\b{re.escape(n.casefold())}\b", item) for n in self.case.names)
+        # The name must end a word: German puts the head of a compound last, so "Stiefel" counts
+        # in "Gummistiefel", but "Akku" not in "Akkuschrauber". A hyphen ends a word as well.
+        return any(re.search(rf"{re.escape(n.casefold())}\b", item) for n in self.case.names)
 
     @property
     def category_ok(self) -> bool:
@@ -54,6 +56,15 @@ class Result(BaseModel):
     def correct(self) -> bool:
         """Name and category right. The parts are reported separately to show what went wrong."""
         return self.name_ok and self.category_ok
+
+    @property
+    def uncertain(self) -> bool:
+        """Answered with low confidence: `check` asks for a new photo, whatever else is right."""
+        return self.recognition is not None and self.recognition.confidence == Confidence.LOW
+
+    @property
+    def multiple(self) -> bool:
+        return self.recognition is not None and self.recognition.multiple_items
 
     @property
     def false_alarm(self) -> bool:

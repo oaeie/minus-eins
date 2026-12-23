@@ -6,9 +6,14 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from minus_eins.image import JPEG_QUALITY, MAX_EDGE
 from minus_eins.models import Category, Condition, Confidence, Recognition, Usage
 
 TOOL_NAME = "report_item"
+TOOL_DESCRIPTION = "Meldet den erkannten Gegenstand."
+QUESTION = "Was ist das?"
+RETRY_QUESTION = "Was ist das? Deine letzte Antwort war ungültig: {error}"
+INFERENCE = {"maxTokens": 500, "temperature": 0}
 
 # The prompt stays in German: the app is for German users and the item name must be German.
 # Field names and enum values match the tool schema below.
@@ -51,9 +56,21 @@ SCHEMA: dict[str, Any] = {
 }
 
 
-# Changes whenever prompt or schema change, so each evaluation run names what it measured.
+# Changes whenever anything that shapes the answer changes, so each evaluation run names what it
+# measured: prompt, schema, questions, tool, inference settings and the photo preparation.
 PROMPT_VERSION = hashlib.sha256(
-    (SYSTEM + json.dumps(SCHEMA, sort_keys=True)).encode("utf-8")
+    json.dumps(
+        {
+            "system": SYSTEM,
+            "schema": SCHEMA,
+            "tool": [TOOL_NAME, TOOL_DESCRIPTION],
+            "questions": [QUESTION, RETRY_QUESTION],
+            "inference": INFERENCE,
+            "photo": [MAX_EDGE, JPEG_QUALITY],
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    ).encode("utf-8")
 ).hexdigest()[:12]
 
 
@@ -67,7 +84,7 @@ class RecognitionFailed(Exception):
 
 def recognize(client: Any, model_id: str, jpeg: bytes) -> tuple[Recognition, Usage]:
     """`client` is passed in (dependency injection); tests pass a fake."""
-    question = "Was ist das?"
+    question = QUESTION
     usage = Usage()
     last_error = ""
 
@@ -89,7 +106,7 @@ def recognize(client: Any, model_id: str, jpeg: bytes) -> tuple[Recognition, Usa
                     {
                         "toolSpec": {
                             "name": TOOL_NAME,
-                            "description": "Meldet den erkannten Gegenstand.",
+                            "description": TOOL_DESCRIPTION,
                             "inputSchema": {"json": SCHEMA},
                         }
                     }
@@ -97,7 +114,7 @@ def recognize(client: Any, model_id: str, jpeg: bytes) -> tuple[Recognition, Usa
                 # Forces exactly this tool, so the answer has a fixed shape instead of prose.
                 "toolChoice": {"tool": {"name": TOOL_NAME}},
             },
-            inferenceConfig={"maxTokens": 500, "temperature": 0},
+            inferenceConfig=dict(INFERENCE),
         )
         # Missing counters must not cost the result, so they count as zero.
         usage.input_tokens += response.get("usage", {}).get("inputTokens", 0)
@@ -110,7 +127,7 @@ def recognize(client: Any, model_id: str, jpeg: bytes) -> tuple[Recognition, Usa
             last_error = _describe(error)
         except LookupError as error:
             last_error = str(error)
-        question = f"Was ist das? Deine letzte Antwort war ungültig: {last_error}"
+        question = RETRY_QUESTION.format(error=last_error)
 
     raise RecognitionFailed(last_error, usage)
 

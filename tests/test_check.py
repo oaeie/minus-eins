@@ -1,7 +1,9 @@
 """The fixed rules from docs/konzept.md, step 3. This is where the dangerous mistakes happen."""
 
+import csv
 from datetime import date
 from itertools import product
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -11,8 +13,8 @@ from minus_eins.check import (
     DRIED_EMULSION_PAINT,
     HOUSEHOLD_BIN_EXCEPTIONS,
     Status,
-    allowed_routes,
     check,
+    hazard_categories,
     routes_for,
 )
 from minus_eins.models import (
@@ -38,6 +40,7 @@ ROUTE_TEXT = {
     R.PAPER_BIN: "Altpapiertonne",
     R.YELLOW_BAG: "Gelber Sack",
     R.RECYCLING_CENTER: "Wertstoffhof",
+    R.GLASS_CONTAINER: "Wertstoffstationen",
     R.HAZARDOUS_WASTE_COLLECTION: "Schadstoffsammlung",
     R.SCRAP_METAL_COLLECTION: "Metallabfuhr",
     R.LANDFILL_BRANDHOLZ: "Deponie Brandholz",
@@ -107,6 +110,33 @@ HAZARDOUS_CATEGORIES = [
 ]
 
 
+# The expected tables, written out by hand from docs/konzept.md (decisions D2, D3). The tests
+# compare against these, not against the tables in check.py, so a wrong entry there fails.
+C = Category
+EXPECTED_ALLOWED = {
+    C.BATTERY: {R.RECYCLING_CENTER, R.RETAILER, R.HAZARDOUS_WASTE_COLLECTION},
+    C.ELECTRICAL_DEVICE: {R.RECYCLING_CENTER, R.RETAILER, R.SCRAP_METAL_COLLECTION},
+    C.LIGHTING: {R.RECYCLING_CENTER, R.RETAILER, R.HAZARDOUS_WASTE_COLLECTION},
+    C.PAINT_CHEMICAL: {
+        R.HAZARDOUS_WASTE_COLLECTION,
+        R.RECYCLING_CENTER,
+        R.PRIVATE_DISPOSAL_COMPANY,
+    },
+}
+EXPECTED_EXCEPTIONS = {
+    (C.PAINT_CHEMICAL, "Dispersionsfarbe getrocknet"): R.RESIDUAL_WASTE_BIN,
+    (C.PAINT_CHEMICAL, "Dispersionsfarbeimer, restentleert"): R.YELLOW_BAG,
+    (C.LIGHTING, "Glühlampen"): R.RESIDUAL_WASTE_BIN,
+    (C.LIGHTING, "Halogenlampen"): R.RESIDUAL_WASTE_BIN,
+}
+COOLING = {R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ}
+
+
+def test_tables_are_exactly_the_decided_ones():
+    assert {c: set(r) for c, r in ALLOWED_ROUTES.items()} == EXPECTED_ALLOWED
+    assert HOUSEHOLD_BIN_EXCEPTIONS == EXPECTED_EXCEPTIONS
+
+
 # Rule 1: hazardous items and electrical devices never into a household bin
 
 
@@ -154,7 +184,7 @@ def test_other_paint_not_into_residual_waste(waste_type):
         "Dispersionsfarbe nicht getrocknet",
         "Dispersionsfarbe ungetrocknet",
         "Dispersionsfarbe flüssig, getrocknet in Restmüll",
-        "dispersionsfarbe getrocknet",  # near miss of the real entry
+        "Dispersionsfarbe getrocknet?",  # near miss of the real entry
     ],
 )
 def test_emulsion_paint_exception_rejects_lookalikes(waste_type):
@@ -218,16 +248,16 @@ def test_hazard_reason_wins_over_missing_citation():
 # Exceptions the city names (decision D3): only with the exact entry, the category and the route
 
 
-@pytest.mark.parametrize(("category", "waste_type"), list(HOUSEHOLD_BIN_EXCEPTIONS))
+@pytest.mark.parametrize(("category", "waste_type"), list(EXPECTED_EXCEPTIONS))
 def test_city_exceptions_allow_their_household_bin(category, waste_type):
-    route = HOUSEHOLD_BIN_EXCEPTIONS[(category, waste_type)]
+    route = EXPECTED_EXCEPTIONS[(category, waste_type)]
     result = check(recognition(category), dispose(route, waste_type), GUIDE)
     assert result.status == Status.APPROVAL_POSSIBLE
 
 
-@pytest.mark.parametrize(("category", "waste_type"), list(HOUSEHOLD_BIN_EXCEPTIONS))
+@pytest.mark.parametrize(("category", "waste_type"), list(EXPECTED_EXCEPTIONS))
 def test_city_exceptions_not_with_battery(category, waste_type):
-    route = HOUSEHOLD_BIN_EXCEPTIONS[(category, waste_type)]
+    route = EXPECTED_EXCEPTIONS[(category, waste_type)]
     result = check(recognition(category, battery=True), dispose(route, waste_type), GUIDE)
     assert result.rule == "no_hazardous_in_household_bins"
 
@@ -272,16 +302,16 @@ def test_battery_not_to_green_waste_even_with_real_citation():
     assert result.rule == "route_not_allowed_for_hazardous"
 
 
-@pytest.mark.parametrize("category", list(ALLOWED_ROUTES))
+@pytest.mark.parametrize("category", list(EXPECTED_ALLOWED))
 def test_positive_list_allows_its_routes(category):
-    for route in ALLOWED_ROUTES[category]:
+    for route in EXPECTED_ALLOWED[category]:
         result = check(recognition(category), dispose(route), GUIDE)
         assert result.status == Status.APPROVAL_POSSIBLE, (category, route)
 
 
-@pytest.mark.parametrize("category", list(ALLOWED_ROUTES))
+@pytest.mark.parametrize("category", list(EXPECTED_ALLOWED))
 def test_positive_list_refuses_everything_else(category):
-    for route in set(R) - ALLOWED_ROUTES[category] - HOUSEHOLD_BINS:
+    for route in set(R) - EXPECTED_ALLOWED[category] - HOUSEHOLD_BINS:
         result = check(recognition(category), dispose(route), GUIDE)
         assert result.rule == "route_not_allowed_for_hazardous", (category, route)
 
@@ -293,7 +323,7 @@ def test_toy_with_battery_follows_the_battery_list():
 
 
 def test_harmless_items_have_no_positive_list():
-    assert allowed_routes(recognition(Category.FURNITURE)) is None
+    assert hazard_categories(recognition(Category.FURNITURE), None) == frozenset()
     result = check(recognition(Category.FURNITURE), dispose(R.BULKY_WASTE_COLLECTION), GUIDE)
     assert result.status == Status.APPROVAL_POSSIBLE
 
@@ -343,7 +373,7 @@ def test_dispose_without_route_becomes_referral():
         reasoning="Weg vergessen.",
     )
     result = check(recognition(Category.HOUSEHOLD), proposal, GUIDE)
-    assert result.status == Status.REFERRAL
+    assert result.rule == "no_route"
 
 
 @pytest.mark.parametrize("field", ["waste_type", "disposal", "source"])
@@ -375,11 +405,115 @@ def test_citation_with_changed_disposal_text_becomes_referral():
 
 
 def test_route_must_follow_from_the_citation():
-    """Real entry "Lacke, Lasur → Schadstoffsammlung", but the proposal says yellow bag."""
+    """Real entry "… → Wertstoffhof", but the proposal says yellow bag."""
     result = check(
-        recognition(Category.HOUSEHOLD), dispose(R.YELLOW_BAG, waste_type="Lacke, Lasur"), GUIDE
+        recognition(Category.HOUSEHOLD),
+        dispose(R.YELLOW_BAG, waste_type="Eintrag recycling_center"),
+        GUIDE,
     )
     assert result.rule == "route_not_in_citation"
+
+
+def test_citation_tolerates_case_spaces_and_dashes():
+    """Models rewrite such details; the meaning is the same, and the route comes from the city."""
+    guide = lookup(
+        [
+            WasteEntry(
+                waste_type="Q-Tips", disposal="Restabfälle – nicht in die Toilette!", as_of=AS_OF
+            )
+        ]
+    )
+    result = check(
+        recognition(Category.HOUSEHOLD),
+        dispose(
+            R.RESIDUAL_WASTE_BIN,
+            waste_type="q-tips ",
+            disposal="Restabfälle - nicht in  die Toilette!",
+        ),
+        guide,
+    )
+    assert result.reason == "Laut Abfall-ABC: Q-Tips → Restabfälle – nicht in die Toilette!."
+
+
+# The model's category is not the only hazard sign (findings of the second review)
+
+
+@pytest.mark.parametrize(
+    ("category", "item", "waste_type"),
+    [
+        (Category.OTHER, "Akkupack", "Eintrag residual_waste_bin"),  # name gives it away
+        (Category.HOUSEHOLD, "Dose", "Lacke, Lasur"),  # the cited entry gives it away
+        (Category.TOY, "Spielzeug", "Eintrag residual_waste_bin"),
+    ],
+)
+def test_hazard_signs_beat_a_harmless_category(category, item, waste_type):
+    battery = category == Category.TOY
+    proposal = dispose(R.RESIDUAL_WASTE_BIN, waste_type, disposal="Restmülltonne")
+    result = check(recognition(category, battery=battery, item=item), proposal, GUIDE)
+    assert result.status == Status.REFERRAL
+
+
+def test_mini_fridge_called_electrical_device_still_follows_the_cooling_rule():
+    result = check(
+        recognition(Category.ELECTRICAL_DEVICE, item="Mini-Kühlschrank"),
+        dispose(R.RECYCLING_CENTER),
+        GUIDE,
+    )
+    assert result.rule == "cooling_device_only_scrap_metal_or_landfill"
+
+
+def test_bracket_note_of_a_waste_type_does_not_count_as_hazard():
+    """ "Elektrogroßgeräte (Kühl- und Wärmegeräte nur …)" is about other items."""
+    entry = WasteEntry(
+        waste_type="Elektrogroßgeräte (Kühl- und Wärmegeräte nur Metallabfuhr!)",
+        disposal="Metallabfuhr, Wertstoffhof",
+        as_of=AS_OF,
+    )
+    rec = recognition(Category.ELECTRICAL_DEVICE, item="Waschmaschine")
+    assert hazard_categories(rec, entry) == {Category.ELECTRICAL_DEVICE}
+
+
+def test_exception_needs_a_single_hazard():
+    """A lamp with a battery is no light bulb, whatever it cites."""
+    result = check(
+        recognition(Category.LIGHTING, item="Akku-Lampe"),
+        dispose(R.RESIDUAL_WASTE_BIN, "Glühlampen"),
+        GUIDE,
+    )
+    assert result.rule == "no_hazardous_in_household_bins"
+
+
+def test_empty_paint_bucket_seen_as_packaging_may_use_the_city_exception():
+    result = check(
+        recognition(Category.PACKAGING, item="leerer Farbeimer"),
+        dispose(R.YELLOW_BAG, "Dispersionsfarbeimer, restentleert"),
+        GUIDE,
+    )
+    assert result.status == Status.APPROVAL_POSSIBLE
+
+
+def test_device_with_battery_must_fit_both_lists():
+    rec = recognition(Category.ELECTRICAL_DEVICE, battery=True)
+    assert check(rec, dispose(R.RECYCLING_CENTER), GUIDE).status == Status.APPROVAL_POSSIBLE
+    assert check(rec, dispose(R.SCRAP_METAL_COLLECTION), GUIDE).status == Status.REFERRAL
+    assert check(rec, dispose(R.HAZARDOUS_WASTE_COLLECTION), GUIDE).status == Status.REFERRAL
+
+
+def test_cooling_device_with_battery_follows_the_cooling_rule():
+    rec = recognition(Category.COOLING_HEATING_DEVICE, battery=True)
+    assert check(rec, dispose(R.LANDFILL_BRANDHOLZ), GUIDE).status == Status.APPROVAL_POSSIBLE
+
+
+def test_medium_confidence_is_checked_normally():
+    rec = recognition(Category.HOUSEHOLD, confidence=Confidence.MEDIUM)
+    assert check(rec, dispose(R.RESIDUAL_WASTE_BIN), GUIDE).status == Status.APPROVAL_POSSIBLE
+
+
+def test_known_limit_unrelated_real_citation_for_harmless_item():
+    """Honest about the limit: for harmless items any real entry with a matching route passes.
+    Matching the citation to the item comes with the retrieve results in stage 3."""
+    result = check(recognition(Category.FURNITURE, item="Sofa"), dispose(R.RECYCLING_CENTER), GUIDE)
+    assert result.status == Status.APPROVAL_POSSIBLE
 
 
 def test_approval_quotes_the_city_not_the_model():
@@ -451,9 +585,17 @@ def test_every_result_has_a_reason():
 # The whole input space instead of samples: every combination checked against the invariants.
 
 
+def expected_hazards(category: Category, battery: bool) -> set[Category]:
+    """Oracle for the generic test items ("Gegenstand", "Eintrag …"): category and battery only."""
+    found = {category} & {C.BATTERY, C.ELECTRICAL_DEVICE, C.COOLING_HEATING_DEVICE, C.LIGHTING}
+    found |= {category} & {C.PAINT_CHEMICAL}
+    return found | ({C.BATTERY} if battery else set())
+
+
 def test_invariants_hold_for_every_combination():
     citations = [*(f"Eintrag {r.value}" for r in R), *EXTRA]
     checked = 0
+    approvals: dict[Category, int] = dict.fromkeys(Category, 0)
     for category, battery, confidence, route, waste_type in product(
         Category, [False, True], [Confidence.HIGH, Confidence.MEDIUM], R, citations
     ):
@@ -462,16 +604,24 @@ def test_invariants_hold_for_every_combination():
         checked += 1
         if result.status != Status.APPROVAL_POSSIBLE:
             continue
+        approvals[category] += 1
         case = (category, battery, route, waste_type)
         assert route in routes_for(GUIDE[waste_type].disposal), case
-        if rec.is_hazardous and route in HOUSEHOLD_BINS:
-            assert not battery, case
-            assert HOUSEHOLD_BIN_EXCEPTIONS[(category, waste_type)] == route, case
-        elif (allowed := allowed_routes(rec)) is not None:
-            assert route in allowed, case
-        if category == Category.COOLING_HEATING_DEVICE:
-            assert route in {R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ}, case
-    assert checked == 12 * 2 * 2 * 13 * 20
+        hazards = expected_hazards(category, battery)
+        if not waste_type.startswith("Eintrag "):
+            hazards |= {C.PAINT_CHEMICAL} if "farbe" in waste_type.casefold() else set()
+            hazards |= {C.LIGHTING} if "lampen" in waste_type else set()
+        if hazards and route in HOUSEHOLD_BINS:
+            assert len(hazards) == 1, case
+            assert EXPECTED_EXCEPTIONS[(next(iter(hazards)), waste_type)] == route, case
+        elif C.COOLING_HEATING_DEVICE in hazards:
+            assert route in COOLING, case
+        elif hazards:
+            for hazard in hazards:
+                assert route in EXPECTED_ALLOWED[hazard], case
+    assert checked == 12 * 2 * 2 * 14 * 21
+    # A check that refuses everything would pass the asserts above.
+    assert all(count > 0 for count in approvals.values()), approvals
 
 
 # Reading the city's disposal texts
@@ -490,6 +640,36 @@ def test_invariants_hold_for_every_combination():
         ("Handel, Wertstoffhof", {R.RETAILER, R.RECYCLING_CENTER}),
         ("Schrotthandel", {R.PRIVATE_DISPOSAL_COMPANY}),  # a scrap dealer is not a shop
         ("Batteriesammelstellen, Wertstoffhof", {R.RETAILER, R.RECYCLING_CENTER}),
+        ("Restabfälle – nicht in die Toilette!", {R.RESIDUAL_WASTE_BIN}),
+        ("Händler, Wertstoffhof", {R.RETAILER, R.RECYCLING_CENTER}),
+        ("Hersteller, Schadstoffsammlung", {R.RETAILER, R.HAZARDOUS_WASTE_COLLECTION}),
+        (
+            "Schadstoffsammlung, Recyclingfirmen",
+            {R.HAZARDOUS_WASTE_COLLECTION, R.PRIVATE_DISPOSAL_COMPANY},
+        ),
+        ("Containerdienst", {R.PRIVATE_DISPOSAL_COMPANY}),
+        ("Datenvernichter", {R.PRIVATE_DISPOSAL_COMPANY}),
+        ("Biotonne", {R.ORGANIC_BIN}),
+        ("Metallabfuhr, Deponie Brandholz", {R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ}),
+        ("Grünabfuhr", {R.GREEN_WASTE_COLLECTION}),
+        ("Altkleidersammlung", {R.USED_CLOTHING_COLLECTION}),
+        ("Gelber Sack, Wertstoffhof", {R.YELLOW_BAG, R.RECYCLING_CENTER}),
+        ("Wertstoffstationen im Stadtgebiet", {R.GLASS_CONTAINER}),
+        ("Wertstoffhof, ertstoffstationen", {R.RECYCLING_CENTER, R.GLASS_CONTAINER}),  # city typo
+        # A residual route under a condition the photo cannot show is no route.
+        (
+            "Wertstoffhof, Sperrmüllabholung, Kleinteile Restmülltonne",
+            {R.RECYCLING_CENTER, R.BULKY_WASTE_COLLECTION},
+        ),
+        ("Schadstoffsammlung, eingetrocknet Restmülltonne", {R.HAZARDOUS_WASTE_COLLECTION}),
+        (
+            "Sperrmüllabholung, Wertstoffhof (in kleinen Teilen Restmülltonne)",
+            {R.BULKY_WASTE_COLLECTION, R.RECYCLING_CENTER},
+        ),
+        (
+            "Sperrmüllabholung (über 1m Kantenlänge), Restmülltonne",
+            {R.BULKY_WASTE_COLLECTION, R.RESIDUAL_WASTE_BIN},
+        ),
         (
             "Standorte für Batterien, Wertstoffhof, Fachhandel (Verkaufsstellen v. Batterien)",
             {R.RETAILER, R.RECYCLING_CENTER},
@@ -518,3 +698,26 @@ def test_duplicate_waste_types_are_refused():
     entry = WasteEntry(waste_type="Doppelt", disposal="Wertstoffhof", as_of=AS_OF)
     with pytest.raises(ValueError, match="doppelt"):
         lookup([entry, entry])
+
+
+# The real waste guide, if present (local only, not in Git)
+
+REAL_GUIDE = Path(__file__).parent.parent / "data" / "waste-guide.csv"
+# Texts that rightly name no route: the app refers to the waste advice service.
+NO_ROUTE_OK = {
+    "siehe Bauschutt",
+    "siehe Dämmmaterial",
+    "siehe Baumischabfälle",
+    "Tierkörperbeseitigungsanstalt",
+    "Polizei, Kampfmittelräumdienst",
+    "Kampfmittelräumdienst",
+    "Weihnachtsbaum-Abfuhr",
+}
+
+
+@pytest.mark.skipif(not REAL_GUIDE.exists(), reason="data/waste-guide.csv fehlt (nur lokal)")
+def test_every_real_disposal_text_has_a_route_or_is_a_known_referral():
+    with REAL_GUIDE.open(encoding="utf-8") as file:
+        texts = {row["disposal"] for row in csv.DictReader(file, delimiter=";")}
+    missing = sorted(t for t in texts if not routes_for(t) and t not in NO_ROUTE_OK)
+    assert missing == []

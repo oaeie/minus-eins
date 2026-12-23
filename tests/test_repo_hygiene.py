@@ -14,8 +14,21 @@ from PIL import Image
 import minus_eins.image  # noqa: F401  (registers the HEIC opener)
 
 ROOT = Path(__file__).parent.parent
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tif", ".tiff"}
+IMAGE_SUFFIXES = {
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".heic",
+    ".heif",
+    ".webp",
+    ".tif",
+    ".tiff",
+    ".gif",
+    ".avif",
+}
 GPS = 0x8825
+# Edited photos often carry the position as XMP text instead of (or next to) EXIF.
+XMP_GPS = (b"exif:GPSLatitude", b"exif:GPSLongitude", b"GPSLatitude=", b"<exif:GPS")
 
 # The made-up test photo for the e2e test carries GPS on purpose. Pinned by content, so a real
 # photo saved under the same name still fails.
@@ -39,11 +52,14 @@ def test_no_tracked_image_has_a_gps_position():
     offenders = []
     for name in tracked_images():
         path = ROOT / name
+        if not path.exists():
+            continue  # deleted, but not yet removed from the index: nothing to publish
+        data = path.read_bytes()
         with Image.open(path) as picture:
-            has_gps = bool(picture.getexif().get_ifd(GPS))
+            has_gps = bool(picture.getexif().get_ifd(GPS)) or any(m in data for m in XMP_GPS)
         if not has_gps:
             continue
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = hashlib.sha256(data).hexdigest()
         if ALLOWED_WITH_GPS.get(name) != digest:
             offenders.append(name)
     assert offenders == [], f"Bilder mit GPS-Position im Repo: {offenders}"

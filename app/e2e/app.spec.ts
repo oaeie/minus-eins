@@ -9,21 +9,68 @@ const PHOTO = new URL('./fixtures/photo-with-gps.jpg', import.meta.url).pathname
 const [approval, referral] = EXAMPLES as [Analysis, Analysis]
 
 interface Backend {
-  uploads: Buffer[]
+  fields: string[][] // the form field names of each upload, in order
+  started: unknown[] // bodies of POST /api/analysis
+  polls: number
   decisions: Decision[]
 }
 
+// WebKit hands Playwright a multipart body without its file part, so the files are recorded in
+// the page, at the moment the app puts them into the form.
+async function recordFiles(page: Page) {
+  await page.addInitScript(() => {
+    const files: Blob[] = []
+    Object.assign(window, { recordedFiles: files })
+    const append = FormData.prototype.append
+    FormData.prototype.append = function (this: FormData, ...args: [string, string | Blob]) {
+      if (args[1] instanceof Blob) files.push(args[1])
+      return append.apply(this, args as Parameters<FormData['append']>)
+    }
+  })
+}
+
+async function uploadedPhotos(page: Page): Promise<Buffer[]> {
+  const files = await page.evaluate(() =>
+    Promise.all(
+      (window as unknown as { recordedFiles: Blob[] }).recordedFiles.map(async (file) => [
+        ...new Uint8Array(await file.arrayBuffer()),
+      ]),
+    ),
+  )
+  return files.map((bytes) => Buffer.from(bytes))
+}
+
+function fieldNames(body: Buffer): string[] {
+  return [...body.toString('latin1').matchAll(/\bname="([^"]+)"/g)].map((match) => match[1]!)
+}
+
 // Plays the backend in the browser: the production build talks to /api like it will on AWS.
+// The analysis answers "pending" once, so every test also goes through the polling.
 async function fakeBackend(page: Page, analysis: Analysis): Promise<Backend> {
-  const backend: Backend = { uploads: [], decisions: [] }
+  const backend: Backend = { fields: [], started: [], polls: 0, decisions: [] }
+  await recordFiles(page)
   await page.route('**/api/upload-target', (route) =>
-    route.fulfill({ json: { url: '/s3-upload', key: 'photo-1' } }),
+    route.fulfill({
+      json: { url: '/s3-upload', fields: { key: 'uploads/u-1/photo.jpg' }, upload_id: 'u-1' },
+    }),
   )
   await page.route('**/s3-upload', (route) => {
-    backend.uploads.push(route.request().postDataBuffer() ?? Buffer.alloc(0))
-    return route.fulfill({ status: 200 })
+    backend.fields.push(fieldNames(route.request().postDataBuffer() ?? Buffer.alloc(0)))
+    return route.fulfill({ status: 204 })
   })
-  await page.route('**/api/analysis', (route) => route.fulfill({ json: analysis }))
+  await page.route('**/api/analysis', (route) => {
+    backend.started.push(route.request().postDataJSON())
+    return route.fulfill({ json: { id: analysis.id } })
+  })
+  await page.route(`**/api/analysis/${analysis.id}`, (route) => {
+    backend.polls += 1
+    return route.fulfill({
+      json:
+        backend.polls === 1
+          ? { id: analysis.id, status: 'pending', retry_after_ms: 100 }
+          : { id: analysis.id, status: 'done', analysis },
+    })
+  })
   await page.route('**/api/decision', (route) => {
     backend.decisions.push(route.request().postDataJSON() as Decision)
     return route.fulfill({ status: 204 })
@@ -52,8 +99,14 @@ test('the uploaded photo is upright, small and carries no GPS or other metadata'
   await takePhoto(page)
   await expect(page.getByRole('heading', { name: 'Toaster' })).toBeVisible()
 
-  expect(backend.uploads).toHaveLength(1)
-  const upload = readJpeg(backend.uploads[0]!)
+  const uploads = await uploadedPhotos(page)
+  expect(uploads).toHaveLength(1)
+  expect(backend.fields).toHaveLength(1)
+  // Presigned POST: the signed fields first, the file last, or S3 rejects the upload.
+  expect(backend.fields[0]!.slice(0, 1)).toEqual(['key'])
+  expect(backend.started).toEqual([{ upload_id: 'u-1' }])
+  expect(backend.polls).toBe(2)
+  const upload = readJpeg(uploads[0]!)
   expect({ width: upload.width, height: upload.height }).toEqual({ width: 960, height: 1280 })
   expect(upload.exifTags.filter((tag) => !HARMLESS_TAGS.has(tag))).toEqual([])
 })
@@ -69,11 +122,11 @@ test('approve: proposal with citation, then the counter goes up and stays', asyn
   await expect(result).toContainText('Elektrokleingeräte: Wertstoffhof')
   await page.getByRole('button', { name: 'Freigeben' }).click()
 
-  await expect(page.getByText('1 Gegenstände weg', { exact: true })).toBeAttached()
+  await expect(page.getByText('1 Gegenstand weg', { exact: true })).toBeAttached()
   expect(backend.decisions).toEqual([{ id: 'example-approval', approved: true }])
 
   await page.reload()
-  await expect(page.getByText('1 Gegenstände weg', { exact: true })).toBeAttached()
+  await expect(page.getByText('1 Gegenstand weg', { exact: true })).toBeAttached()
 })
 
 test('referral: reason shown, approval impossible', async ({ page }) => {
@@ -89,25 +142,56 @@ test('referral: reason shown, approval impossible', async ({ page }) => {
   expect(backend.decisions).toEqual([{ id: 'example-referral', approved: false }])
 })
 
+function errorCard(page: Page) {
+  return page.getByRole('region', { name: 'Das hat nicht geklappt' })
+}
+
 test('backend busy: a plain message, then a retry with the same photo', async ({ page }) => {
   const backend = await fakeBackend(page, approval)
   let attempts = 0
   await page.route('**/api/analysis', (route) => {
     attempts += 1
-    return attempts === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: approval })
+    return attempts === 1
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { id: approval.id } })
   })
   await page.goto('/')
   await takePhoto(page)
 
-  const alert = page.getByRole('alert')
-  await expect(alert).toContainText('Gerade ist viel los')
-  await expect(alert).not.toContainText('503')
+  const card = errorCard(page)
+  await expect(card).toContainText('Gerade ist viel los')
+  await expect(card).not.toContainText('503')
+  await expect(card).toBeFocused()
   await page.getByRole('button', { name: 'Nochmal versuchen' }).click()
 
   await expect(page.getByRole('heading', { name: 'Toaster' })).toBeVisible()
-  // The retry sends the same prepared photo again: no new photo needed.
-  expect(backend.uploads).toHaveLength(2)
-  expect(backend.uploads[1]!.equals(backend.uploads[0]!)).toBe(true)
+  // The analysis never started, so the retry uploads the same prepared photo again.
+  const uploads = await uploadedPhotos(page)
+  expect(backend.fields).toHaveLength(2)
+  expect(uploads).toHaveLength(2)
+  expect(uploads[1]!.equals(uploads[0]!)).toBe(true)
+})
+
+test('connection lost while waiting: the retry asks again and uploads nothing', async ({
+  page,
+}) => {
+  const backend = await fakeBackend(page, approval)
+  let polls = 0
+  await page.route(`**/api/analysis/${approval.id}`, (route) => {
+    polls += 1
+    return polls === 1
+      ? route.abort('internetdisconnected')
+      : route.fulfill({ json: { id: approval.id, status: 'done', analysis: approval } })
+  })
+  await page.goto('/')
+  await takePhoto(page)
+
+  await expect(errorCard(page)).toContainText('nicht angekommen')
+  await page.getByRole('button', { name: 'Nochmal versuchen' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Toaster' })).toBeVisible()
+  expect(backend.fields).toHaveLength(1) // no second upload, no second model call
+  expect(backend.started).toHaveLength(1)
 })
 
 test('fits the phone: buttons reachable, large enough, no sideways scrolling', async ({
@@ -132,6 +216,19 @@ test('fits the phone: buttons reachable, large enough, no sideways scrolling', a
   expect(await noSidewaysScrolling()).toBe(0)
 })
 
+test('text at 200 % still fits: buttons wrap instead of scrolling sideways', async ({ page }) => {
+  await fakeBackend(page, approval)
+  await page.goto('/')
+  // Like the phone's text size setting. Through the CSSOM: the CSP rightly blocks a <style> tag.
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'))
+  await takePhoto(page)
+  await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible()
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBe(0)
+})
+
 test('the content security policy blocks nothing the app needs', async ({ page }) => {
   const violations: string[] = []
   page.on('console', (message) => {
@@ -148,7 +245,7 @@ test('the content security policy blocks nothing the app needs', async ({ page }
 
   await takePhoto(page)
   await page.getByRole('button', { name: 'Freigeben' }).click()
-  await expect(page.getByText('1 Gegenstände weg', { exact: true })).toBeAttached()
+  await expect(page.getByText('1 Gegenstand weg', { exact: true })).toBeAttached()
   expect(violations).toEqual([])
 })
 

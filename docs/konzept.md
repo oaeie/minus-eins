@@ -26,7 +26,8 @@ Betrieb ab Etappe 4: React über CloudFront und S3, Cognito, API Gateway, Lambda
 - Gefahrgut nur auf festen Wegen (Positivliste): Akkus und Leuchtmittel zu Wertstoffhof, Handel oder Schadstoffsammlung, Elektrogeräte zu Wertstoffhof, Handel oder Metallabfuhr, Farben und Chemikalien zu Schadstoffsammlung, Wertstoffhof oder Recyclingfirma.
 - Kühl- und Wärmegeräte (große Geräte mit Kältemittel oder Öl): nur Metallabfuhr oder Deponie Brandholz. Nicht Wertstoffhof, nicht Handel.
 - Beschädigte Akkus, Elektrogeräte und Chemikalien werden nicht verkauft oder verschenkt. Unbeschädigte nur mit Hinweis, sie vorher zu prüfen.
-- Das Zitat muss wörtlich im Abfall-ABC stehen, und der Weg muss aus dem Text der Stadt folgen.
+- Gefahrgut erkennt `check.py` an Kategorie, Akku-Feld und Wörtern im Namen oder im zitierten Eintrag. Bei mehreren Gefahren gelten nur Wege, die für alle erlaubt sind.
+- Das Zitat muss im Abfall-ABC stehen (Groß-/Kleinschreibung und Striche egal), und der Weg muss aus dem Text der Stadt folgen. Nennt der Eintrag keinen Weg: Verweis an die Abfallberatung.
 - Keine Textstelle gefunden: kein Entsorgungsvorschlag, sondern Verweis an die Abfallberatung.
 - Foto schlecht erkannt oder mehrere Gegenstände: neues Bild oder Texteingabe.
 - Abfall-ABC älter als 12 Monate: wird nicht verwendet, erst neu laden.

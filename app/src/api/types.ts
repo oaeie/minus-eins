@@ -48,6 +48,7 @@ export type DisposalRoute =
   | "paper_bin"
   | "yellow_bag"
   | "recycling_center"
+  | "glass_container"
   | "hazardous_waste_collection"
   | "scrap_metal_collection"
   | "landfill_brandholz"
@@ -67,11 +68,21 @@ export type Reasoning = string;
 export type Status = "approval_possible" | "referral" | "new_photo";
 export type Reason = string;
 export type Rule = string | null;
-export type Key = string;
+export type UploadId = string;
 export type Id1 = string;
+export type Id2 = string;
+/**
+ * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
+ * via the `definition` "AnalysisStatus".
+ */
+export type AnalysisStatus = "pending" | "done" | "failed";
+export type Code = string;
+export type Retryable = boolean;
+export type RetryAfterMs = number;
+export type Id3 = string;
 export type Approved = boolean;
 export type Url = string;
-export type Key1 = string;
+export type UploadId1 = string;
 
 export interface MinusEinsAPI {
   [k: string]: unknown;
@@ -139,23 +150,56 @@ export interface CheckResult {
  * via the `definition` "AnalysisRequest".
  */
 export interface AnalysisRequest {
-  key: Key;
+  upload_id: UploadId;
+}
+/**
+ * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
+ * via the `definition` "AnalysisStarted".
+ */
+export interface AnalysisStarted {
+  id: Id1;
+}
+/**
+ * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
+ * via the `definition` "AnalysisState".
+ */
+export interface AnalysisState {
+  id: Id2;
+  status: AnalysisStatus;
+  analysis?: Analysis | null;
+  error?: ApiError | null;
+  retry_after_ms?: RetryAfterMs;
+}
+/**
+ * `retryable`: the same request may succeed later (busy, timeout), so the app offers it.
+ *
+ * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
+ * via the `definition` "ApiError".
+ */
+export interface ApiError {
+  code: Code;
+  retryable: Retryable;
 }
 /**
  * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
  * via the `definition` "Decision".
  */
 export interface Decision {
-  id: Id1;
+  id: Id3;
   approved: Approved;
 }
 /**
- * Presigned URL for the direct upload to S3. The photo never passes through the Lambda.
+ * Presigned POST: `fields` carry the signed policy, e.g. size limit and content type.
+ * They are sent first, the file last, as multipart/form-data.
  *
  * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
  * via the `definition` "UploadTarget".
  */
 export interface UploadTarget {
   url: Url;
-  key: Key1;
+  fields: Fields;
+  upload_id: UploadId1;
+}
+export interface Fields {
+  [k: string]: string;
 }

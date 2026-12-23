@@ -84,6 +84,7 @@ class DisposalRoute(StrEnum):
     PAPER_BIN = "paper_bin"
     YELLOW_BAG = "yellow_bag"
     RECYCLING_CENTER = "recycling_center"
+    GLASS_CONTAINER = "glass_container"  # "Wertstoffstationen" in the city's text
     HAZARDOUS_WASTE_COLLECTION = "hazardous_waste_collection"
     SCRAP_METAL_COLLECTION = "scrap_metal_collection"
     LANDFILL_BRANDHOLZ = "landfill_brandholz"

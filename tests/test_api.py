@@ -2,7 +2,10 @@ import json
 from datetime import date
 from pathlib import Path
 
-from minus_eins.api import Analysis, schema, write_schema
+import pytest
+from pydantic import ValidationError
+
+from minus_eins.api import Analysis, AnalysisRequest, AnalysisState, schema, write_schema
 from minus_eins.check import Status, check
 from minus_eins.waste_guide import WasteEntry, lookup
 
@@ -11,7 +14,15 @@ APP_SCHEMA = Path(__file__).parent.parent / "app" / "src" / "api" / "schema.json
 
 def test_schema_contains_all_models():
     names = set(schema()["$defs"])
-    assert {"UploadTarget", "AnalysisRequest", "Analysis", "Decision"} <= names
+    assert {
+        "UploadTarget",
+        "AnalysisRequest",
+        "AnalysisStarted",
+        "AnalysisState",
+        "Analysis",
+        "ApiError",
+        "Decision",
+    } <= names
     assert {"Recognition", "Proposal", "CheckResult", "Status"} <= names
 
 
@@ -39,3 +50,40 @@ def test_app_examples_match_the_real_check():
     for example in examples:
         analysis = Analysis.model_validate(example)
         assert check(analysis.recognition, analysis.proposal, guide) == analysis.check, analysis.id
+
+
+def test_client_sends_only_the_upload_id_never_a_key():
+    """The server makes the ids, so no client can point at another user's photo."""
+    assert set(AnalysisRequest.model_fields) == {"upload_id"}
+
+
+def example_analysis() -> dict:
+    return json.loads(APP_EXAMPLES.read_text(encoding="utf-8"))[0]
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"id": "a", "status": "pending"},
+        {"id": "a", "status": "done", "analysis": "EXAMPLE"},
+        {"id": "a", "status": "failed", "error": {"code": "Throttling", "retryable": True}},
+    ],
+)
+def test_valid_analysis_states(state):
+    if state.get("analysis") == "EXAMPLE":
+        state = state | {"analysis": example_analysis()}
+    AnalysisState.model_validate(state)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"id": "a", "status": "done"},  # done without a result
+        {"id": "a", "status": "pending", "error": {"code": "x", "retryable": False}},
+        {"id": "a", "status": "failed"},  # failed without a reason
+        {"id": "a", "status": "pending", "retry_after_ms": 0},  # would poll in a tight loop
+    ],
+)
+def test_inconsistent_analysis_states_are_refused(state):
+    with pytest.raises(ValidationError):
+        AnalysisState.model_validate(state)

@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 from minus_eins import documents, waste_guide
 from minus_eins.api import write_schema
 from minus_eins.evaluate import Report, evaluate, load_cases
-from minus_eins.image import prepare_photo
+from minus_eins.image import PhotoUnreadable, prepare_photo
 from minus_eins.recognize import PROMPT_VERSION, RecognitionFailed, recognize
 
 TESTSET = Path("testset")
@@ -26,11 +26,11 @@ RESULTS = Path("results")
 DATA = Path("data")
 
 # Errors that concern one photo or a busy moment: recorded per case, the run goes on.
-# Everything else (no rights, no credentials) ends the run, because every case would fail.
+# Everything else ends the run, because every case would fail the same way: no rights, no
+# credentials, or a ValidationException (wrong model ID, rejected schema).
 PER_CASE_ERRORS = frozenset(
     {
         "ThrottlingException",
-        "ValidationException",
         "ModelTimeoutException",
         "ModelErrorException",
         "ServiceUnavailableException",
@@ -66,6 +66,8 @@ def main() -> None:
             _evaluate()
     except FileNotFoundError as error:
         sys.exit(f"Datei nicht gefunden: {error.filename}")
+    except PhotoUnreadable as error:
+        sys.exit(f"Foto nicht lesbar ({error}). Bitte ein JPEG- oder HEIC-Foto vom Handy.")
     except RecognitionFailed as error:
         sys.exit(f"Keine gültige Antwort vom Modell: {error}")
     except (BotoCoreError, ClientError) as error:
@@ -158,6 +160,8 @@ def _print_report(report: Report, target: Path) -> None:
     print(f"  Kategorie richtig:  {report.count('category_ok')} von {total}")
     print(f"  Akku richtig:       {report.count('battery_ok')} von {total}")
     print(f"  Fehlalarm:          {report.count('false_alarm')}")
+    print(f"Unsicher (neues Foto): {report.count('uncertain')}")
+    print(f"Mehrere Gegenstände:  {report.count('multiple')}")
     print(f"Ohne gültige Antwort: {sum(r.recognition is None for r in report.results)}")
     print(
         f"Tokens rein/raus:     {sum(u.input_tokens for u in usage)}"

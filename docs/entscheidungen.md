@@ -20,8 +20,13 @@ Eine Zeile pro Entscheidung mit echter Alternative.
 | 2026-12-24 | Ausnahmen der Stadt übernehmen (Glüh- und Halogenlampen, leere Farbeimer), Kleber nicht | Konzept strenger als die Stadt | die App soll der Stadt folgen; beim Kleber kann ein Foto flüssig und eingetrocknet nicht trennen |
 | 2026-12-24 | `cooling_heating_device` nur für große Geräte mit Kältemittel oder Öl | jedes Heizgerät | Heizlüfter sind laut Stadt Elektrokleingeräte |
 | 2026-12-24 | Mehrere Gegenstände auf einem Foto: Feld `multiple_items`, dann neues Foto | den größten raten | ein Vorschlag für den falschen Gegenstand ist schlimmer als eine Rückfrage |
-| 2026-12-24 | API asynchron: Analyse starten, Ergebnis abfragen (Polling) | ein synchroner Aufruf | API Gateway bricht nach 29 s ab, der Agent kann länger brauchen |
+| 2026-12-24 | API asynchron: Analyse starten, Ergebnis abfragen (Polling) | ein synchroner Aufruf | API Gateway bricht nach 29 s ab. Mehr gibt es nur per Quota-Antrag, nur für REST-APIs und auf Kosten der Drosselgrenze; der Agent kann länger brauchen |
 | 2026-12-24 | Namen in der Messung nach ganzen Wörtern vergleichen | Teilwort | „Akku“ soll nicht in „Akkuschrauber“ als erkannt zählen |
 | 2026-12-24 | Beschriftung „Freigeben“ und „Verwerfen“ mit dem Satz „Die App verschickt nichts …“ | „Erledigt“, „Später“ | sagt genau, was passiert, und dass nichts ohne Nutzer geschieht |
 | 2026-12-24 | Kühlgeräte nie über den Handel | Rücknahme beim Kauf eines neuen Geräts | das Abfall-ABC nennt nur Metallabfuhr und Deponie Brandholz |
 | 2026-12-24 | Abfall-ABC höchstens 12 Monate alt | kein Höchstalter | Regeln und Termine ändern sich, lieber keine Antwort als eine veraltete |
+| 2026-12-24 | Gefahr auch aus Wörtern im Namen und im zitierten Eintrag ableiten („Akku“, „Lack“, „Kühl…“) | nur der Kategorie des Modells glauben | eine falsche Kategorie („Spielzeug“) darf die Gefahrgut-Regeln nicht abschalten |
+| 2026-12-24 | Mehrere Gefahren: nur Wege, die für alle erlaubt sind; Ausnahmen der Stadt nur bei genau einer Gefahr | die erste Gefahr zählt | ein Gerät mit Akku ist Elektrogerät und Akku zugleich |
+| 2026-12-24 | Steht im Eintrag kein Weg: Verweis an die Abfallberatung (`no_route`) | Weg des Modells übernehmen | „siehe Bauschutt“ und ähnliche Einträge nennen kein Ziel |
+| 2026-12-24 | Zitat normalisiert vergleichen (Groß-/Kleinschreibung, Leerzeichen, Striche) | Zeichen für Zeichen | das Modell schreibt Striche und Leerzeichen anders, gemeint ist derselbe Eintrag |
+| 2026-12-24 | Abgebrochenes Warten: „Nochmal versuchen“ fragt dieselbe Analyse erneut ab | neu hochladen und neu analysieren | die Analyse läuft auf dem Server weiter; ein zweiter Modellaufruf kostet doppelt |

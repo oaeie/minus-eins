@@ -36,15 +36,102 @@
     },
     "AnalysisRequest": {
       "properties": {
-        "key": {
-          "title": "Key",
+        "upload_id": {
+          "title": "Upload Id",
           "type": "string"
         }
       },
       "required": [
-        "key"
+        "upload_id"
       ],
       "title": "AnalysisRequest",
+      "type": "object"
+    },
+    "AnalysisStarted": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AnalysisStarted",
+      "type": "object"
+    },
+    "AnalysisState": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/AnalysisStatus"
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Analysis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApiError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retry_after_ms": {
+          "default": 1000,
+          "maximum": 10000,
+          "minimum": 100,
+          "title": "Retry After Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "AnalysisState",
+      "type": "object"
+    },
+    "AnalysisStatus": {
+      "enum": [
+        "pending",
+        "done",
+        "failed"
+      ],
+      "title": "AnalysisStatus",
+      "type": "string"
+    },
+    "ApiError": {
+      "description": "`retryable`: the same request may succeed later (busy, timeout), so the app offers it.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "retryable"
+      ],
+      "title": "ApiError",
       "type": "object"
     },
     "Category": {
@@ -169,6 +256,7 @@
         "paper_bin",
         "yellow_bag",
         "recycling_center",
+        "glass_container",
         "hazardous_waste_collection",
         "scrap_metal_collection",
         "landfill_brandholz",
@@ -271,20 +359,28 @@
       "type": "string"
     },
     "UploadTarget": {
-      "description": "Presigned URL for the direct upload to S3. The photo never passes through the Lambda.",
+      "description": "Presigned POST: `fields` carry the signed policy, e.g. size limit and content type.\nThey are sent first, the file last, as multipart/form-data.",
       "properties": {
         "url": {
           "title": "Url",
           "type": "string"
         },
-        "key": {
-          "title": "Key",
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "object"
+        },
+        "upload_id": {
+          "title": "Upload Id",
           "type": "string"
         }
       },
       "required": [
         "url",
-        "key"
+        "fields",
+        "upload_id"
       ],
       "title": "UploadTarget",
       "type": "object"
