@@ -42,5 +42,3 @@ Betrieb ab Etappe 4: React über CloudFront und S3, Cognito, API Gateway, Lambda
 - Abfall-ABC: https://www.bad-homburg.de/de/stadt/betriebshof/abfallmanagement/abfall-abc
 - Wertstoffhof: https://www.bad-homburg.de/de/stadt/betriebshof/abfallentsorgung/wertstoffhof
 - Schadstoffsammlung (Termine dort von 2025, vor Nutzung ersetzen): https://www.bad-homburg.de/en/city/depot/waste-disposal/pollutants
-
-Vor dem Speichern des Abfall-ABC bei der Abfallberatung nachfragen: abfallberatung@bad-homburg.de

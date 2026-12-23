@@ -1,9 +1,9 @@
-"""Kommandozeile: `minus-eins erkennen <foto>` und `minus-eins messen`."""
+"""Kommandozeile: `minus-eins erkennen <foto>`, `minus-eins messen` und `minus-eins abfall-abc`."""
 
 import argparse
 import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from statistics import median
 
@@ -11,12 +11,14 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 
+from minus_eins import abfall_abc
 from minus_eins.bild import foto_vorbereiten
 from minus_eins.erkennen import ErkennungFehlgeschlagen, erkennen
 from minus_eins.messen import Bericht, faelle_laden, messen
 
 TESTSET = Path("testset")
 ERGEBNISSE = Path("ergebnisse")
+DATEN = Path("daten")
 
 
 def main() -> None:
@@ -26,11 +28,14 @@ def main() -> None:
     foto = befehle.add_parser("erkennen", help="ein Foto erkennen")
     foto.add_argument("pfad", type=Path)
     befehle.add_parser("messen", help="ganzes Testset auswerten")
+    befehle.add_parser("abfall-abc", help="Abfall-ABC der Stadt laden, nach daten/")
     args = parser.parse_args()
 
     try:
         if args.befehl == "erkennen":
             _erkennen(args.pfad)
+        elif args.befehl == "abfall-abc":
+            _abfall_abc()
         else:
             _messen()
     except FileNotFoundError as fehler:
@@ -39,6 +44,15 @@ def main() -> None:
         sys.exit(f"Keine gültige Antwort vom Modell: {fehler}")
     except (BotoCoreError, ClientError) as fehler:
         sys.exit(f"AWS-Fehler: {fehler}\nProfil, Region und Rechte prüfen (README).")
+
+
+def _abfall_abc() -> None:
+    eintraege = abfall_abc.laden(abfall_abc.QUELLE, date.today())
+    if not eintraege:
+        sys.exit("Keine Einträge gefunden. Hat sich der Aufbau der Seite geändert?")
+    ziel = DATEN / "abfall-abc.csv"
+    abfall_abc.csv_schreiben(eintraege, ziel)
+    print(f"{len(eintraege)} Einträge gespeichert: {ziel}")
 
 
 def _verbindung():
