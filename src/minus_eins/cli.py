@@ -1,4 +1,5 @@
-"""Command line: `minus-eins recognize <photo>`, `evaluate`, `fetch-waste-guide`, `documents`.
+"""Command line: `minus-eins recognize <photo>`, `evaluate`, `fetch-waste-guide`, `documents`,
+`schema`.
 
 Output is German, because the app is for German users.
 """
@@ -15,6 +16,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 
 from minus_eins import documents, waste_guide
+from minus_eins.api import write_schema
 from minus_eins.evaluate import Report, evaluate, load_cases
 from minus_eins.image import prepare_photo
 from minus_eins.recognize import RecognitionFailed, recognize
@@ -22,6 +24,7 @@ from minus_eins.recognize import RecognitionFailed, recognize
 TESTSET = Path("testset")
 RESULTS = Path("results")
 DATA = Path("data")
+APP_SCHEMA = Path("app/src/api/schema.json")
 
 
 def main() -> None:
@@ -33,6 +36,7 @@ def main() -> None:
     commands.add_parser("evaluate", help="ganzes Testset auswerten (ruft Bedrock auf)")
     commands.add_parser("fetch-waste-guide", help="Abfall-ABC der Stadt laden, nach data/")
     commands.add_parser("documents", help="ein Dokument pro Eintrag, nach data/documents/")
+    commands.add_parser("schema", help="API-Schema für die App schreiben")
     args = parser.parse_args()
 
     try:
@@ -42,6 +46,9 @@ def main() -> None:
             _fetch_waste_guide()
         elif args.command == "documents":
             _documents()
+        elif args.command == "schema":
+            write_schema(APP_SCHEMA)
+            print(f"Geschrieben: {APP_SCHEMA}. Danach in app/: npm run types")
         else:
             _evaluate()
     except FileNotFoundError as error:
