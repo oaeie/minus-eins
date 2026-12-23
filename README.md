@@ -69,7 +69,9 @@ uv run minus-eins evaluate
 cd app
 npm ci
 npm run dev              # http://localhost:5173, auf dem Handy über die Netzwerkadresse
-npm test
+npm test                 # Unit- und UI-Tests mit Vitest
+npx playwright install chromium webkit   # einmalig
+npm run e2e              # Produktions-Build auf Android- und iPhone-Ansicht
 ```
 
 Ändert sich ein Modell in `src/minus_eins/api.py`: `uv run minus-eins schema`, dann in `app/` `npm run types`.
