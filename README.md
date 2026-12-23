@@ -58,9 +58,9 @@ Der Alarm warnt nur, er stoppt nichts. Die IAM-Policy erlaubt nur den Aufruf die
 **Ein Foto erkennen oder ein Testset auswerten:**
 
 ```bash
-uv run minus-eins erkennen foto.jpg
-cp testset/beispiel.csv testset/faelle.csv   # eigene Fälle eintragen, Fotos nach testset/fotos/
-uv run minus-eins messen
+uv run minus-eins recognize foto.jpg
+cp testset/example.csv testset/cases.csv   # eigene Fälle eintragen, Fotos nach testset/photos/
+uv run minus-eins evaluate
 ```
 
 ## Datenschutz

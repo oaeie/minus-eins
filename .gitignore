@@ -1,4 +1,4 @@
-# Zugangsdaten und Persönliches
+# Credentials and personal data
 .env*
 !.env.example
 *.local.*
@@ -7,15 +7,22 @@
 Pulumi.*.yaml
 .claude/skills/privat-*/
 
-# Eigene Fotos, Testfälle und fremde Texte
-testset/fotos/*
-!testset/fotos/.gitkeep
+# Own photos, test cases and third-party texts
+testset/photos/*
+!testset/photos/.gitkeep
+testset/cases.csv
+testset/search-cases.csv
+results/
+data/
+
+# Old German paths, kept so local copies stay ignored
+testset/fotos/
 testset/faelle.csv
 testset/suchfaelle.csv
 ergebnisse/
 daten/
 
-# Werkzeuge
+# Tools
 .venv/
 __pycache__/
 .pytest_cache/
