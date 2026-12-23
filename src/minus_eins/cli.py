@@ -1,4 +1,4 @@
-"""Kommandozeile: `minus-eins erkennen <foto>`, `minus-eins messen` und `minus-eins abfall-abc`."""
+"""Kommandozeile: `minus-eins erkennen <foto>`, `messen`, `abfall-abc` und `dokumente`."""
 
 import argparse
 import os
@@ -11,7 +11,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 
-from minus_eins import abfall_abc
+from minus_eins import abfall_abc, dokumente
 from minus_eins.bild import foto_vorbereiten
 from minus_eins.erkennen import ErkennungFehlgeschlagen, erkennen
 from minus_eins.messen import Bericht, faelle_laden, messen
@@ -29,6 +29,7 @@ def main() -> None:
     foto.add_argument("pfad", type=Path)
     befehle.add_parser("messen", help="ganzes Testset auswerten")
     befehle.add_parser("abfall-abc", help="Abfall-ABC der Stadt laden, nach daten/")
+    befehle.add_parser("dokumente", help="ein Dokument pro Eintrag, nach daten/dokumente/")
     args = parser.parse_args()
 
     try:
@@ -36,6 +37,8 @@ def main() -> None:
             _erkennen(args.pfad)
         elif args.befehl == "abfall-abc":
             _abfall_abc()
+        elif args.befehl == "dokumente":
+            _dokumente()
         else:
             _messen()
     except FileNotFoundError as fehler:
@@ -53,6 +56,13 @@ def _abfall_abc() -> None:
     ziel = DATEN / "abfall-abc.csv"
     abfall_abc.csv_schreiben(eintraege, ziel)
     print(f"{len(eintraege)} Einträge gespeichert: {ziel}")
+
+
+def _dokumente() -> None:
+    eintraege = dokumente.eintraege_laden(DATEN / "abfall-abc.csv")
+    ziel = DATEN / "dokumente"
+    anzahl = dokumente.dokumente_schreiben(eintraege, ziel, quelle=abfall_abc.QUELLE)
+    print(f"{anzahl} Dokumente mit Metadaten gespeichert: {ziel}/")
 
 
 def _verbindung():
