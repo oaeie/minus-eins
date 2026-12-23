@@ -7,17 +7,27 @@
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(uv run *)",
+      "Bash(git switch *)",
+      "Bash(git push *)",
+      "Bash(gh pr *)",
+      "Bash(gh run *)",
+      "Bash(npm run *)",
+      "Bash(npm ci *)"
     ],
     "ask": [
-      "Bash(uv run minus-eins *)",
+      "Bash(uv run minus-eins erkennen *)",
+      "Bash(uv run minus-eins messen*)",
       "Bash(aws *)",
-      "Bash(pulumi *)",
-      "Bash(git push *)"
+      "Bash(pulumi *)"
     ],
     "deny": [
       "Read(.env)",
-      "Read(~/.aws/**)"
+      "Read(~/.aws/**)",
+      "Bash(gh pr merge *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)"
     ]
   }
 }
