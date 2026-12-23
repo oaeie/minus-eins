@@ -9,6 +9,7 @@
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
+    "e2e": "playwright test",
     "types": "json2ts -i src/api/schema.json -o src/api/types.ts --unreachableDefinitions --additionalProperties false --bannerComment \"/* Generated from src/api/schema.json by npm run types. Do not edit by hand. */\"",
     "types:check": "npm run types && git diff --exit-code -- src/api/types.ts",
     "preview": "vite preview"
@@ -18,6 +19,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",

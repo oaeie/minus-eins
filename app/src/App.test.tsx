@@ -72,3 +72,63 @@ it('shows an error when the backend does not answer', async () => {
   await selectPhoto()
   expect(await screen.findByRole('alert')).toHaveTextContent(/503/)
 })
+
+it('shows a loading state while the photo is analyzed', async () => {
+  let answer: (() => void) | undefined
+  server.use(
+    http.post('/api/analysis', async () => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return HttpResponse.json(approval)
+    }),
+  )
+  await selectPhoto()
+  expect(await screen.findByText('Wird erkannt …')).toBeInTheDocument()
+  expect(screen.queryByText('Foto machen')).not.toBeInTheDocument()
+  answer?.()
+  expect(await screen.findByRole('heading', { name: 'Toaster' })).toBeInTheDocument()
+})
+
+it('starts the counter from what was stored before', async () => {
+  localStorage.setItem('minus-eins.gone', '7')
+  only(approval)
+  const user = await selectPhoto()
+  expect(screen.getByLabelText('Gegenstände weg')).toHaveTextContent('7 weg')
+  await user.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect(await screen.findByLabelText('Gegenstände weg')).toHaveTextContent('8 weg')
+  expect(localStorage.getItem('minus-eins.gone')).toBe('8')
+})
+
+it('does not count when sending the approval fails', async () => {
+  only(approval)
+  server.use(http.post('/api/decision', () => new HttpResponse(null, { status: 500 })))
+  const user = await selectPhoto()
+  await user.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/500/)
+  expect(screen.getByLabelText('Gegenstände weg')).toHaveTextContent('0 weg')
+  expect(localStorage.getItem('minus-eins.gone')).toBeNull()
+})
+
+it('"Zurück" after an error leads to the start', async () => {
+  server.use(http.post('/api/upload-target', () => new HttpResponse(null, { status: 503 })))
+  const user = await selectPhoto()
+  await user.click(await screen.findByRole('button', { name: 'Zurück' }))
+  expect(screen.getByText('Foto machen')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('"Neues Foto" opens the camera again', async () => {
+  only(newPhoto)
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click')
+  const user = await selectPhoto()
+  await user.click(await screen.findByRole('button', { name: 'Neues Foto' }))
+  expect(click).toHaveBeenCalledOnce()
+  expect(screen.getByText('Foto machen')).toBeInTheDocument()
+  click.mockRestore()
+})
+
+it('the camera input asks for the rear camera and images only', () => {
+  render(<App prepare={prepare} />)
+  const input = screen.getByLabelText('Foto machen')
+  expect(input).toHaveAttribute('accept', 'image/*')
+  expect(input).toHaveAttribute('capture', 'environment')
+})
