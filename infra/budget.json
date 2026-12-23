@@ -1,0 +1,6 @@
+{
+  "BudgetName": "minus-eins",
+  "BudgetType": "COST",
+  "TimeUnit": "MONTHLY",
+  "BudgetLimit": { "Amount": "10", "Unit": "USD" }
+}

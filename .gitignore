@@ -1,0 +1,24 @@
+# Zugangsdaten und Persönliches
+.env*
+!.env.example
+*.local.*
+*.pem
+*.key
+Pulumi.*.yaml
+.claude/skills/privat-*/
+
+# Eigene Fotos, Testfälle und fremde Texte
+testset/fotos/*
+!testset/fotos/.gitkeep
+testset/faelle.csv
+ergebnisse/
+daten/
+
+# Werkzeuge
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.pulumi/
+node_modules/
+.DS_Store

@@ -1,0 +1,24 @@
+title = "Minus Eins: Geheimnisse und persönliche Daten"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aws-kontonummer"
+description = "AWS-Kontonummer (12 Ziffern)"
+regex = '''\b[0-9]{12}\b'''
+[[rules.allowlists]]
+paths = ['''^uv\.lock$''']
+
+[[rules]]
+id = "e-mail"
+description = "E-Mail-Adresse"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'''
+[[rules.allowlists]]
+description = "öffentliche Behördenadresse und Beispiele"
+regexes = ['''@bad-homburg\.de$''', '''@example\.(com|org)$''', '''@users\.noreply\.github\.com$''']
+
+[[rules]]
+id = "lokaler-pfad"
+description = "Pfad mit Benutzernamen"
+regex = '''/(Users|home)/[A-Za-z0-9._-]+/'''
