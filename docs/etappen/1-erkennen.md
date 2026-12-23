@@ -6,8 +6,8 @@
 - [x] Foto vorbereiten: drehen, verkleinern, Metadaten entfernen (`bild.py`)
 - [x] Bedrock aufrufen und Antwort prüfen (`erkennen.py`)
 - [x] Testset auswerten (`messen.py`)
-- [ ] AWS-Konto, Budget-Alarm und Rechte einrichten (README)
-- [ ] 20 Fotos machen und beschriften
+- [x] AWS-Konto, Budget-Alarm und Rechte einrichten (README)
+- [x] 20 Fotos machen und beschriften
 - [ ] Erste Messung, Ergebnis in die Tabelle im README
 - [ ] Fehler sortieren, Prompt oder Kategorien verbessern, neu messen
 - [ ] Mit einem größeren Modell vergleichen: Trefferquote, Tokens, Antwortzeit
