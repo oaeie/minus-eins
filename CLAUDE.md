@@ -16,7 +16,7 @@ Demo-App für Amazon Bedrock (Bilderkennung, RAG, Agent, Guardrails) am Beispiel
 
 ## Regeln
 
-- Immer nur eine Etappe. Die nächste beginnt erst, wenn „Fertig, wenn“ erfüllt ist.
+- Eine Etappe gilt erst als abgeschlossen, wenn „Fertig, wenn“ erfüllt ist. Was nicht von ihrem Ergebnis abhängt und kein AWS braucht, darf aus späteren Etappen vorgezogen werden.
 - Punkte unter „Entscheiden und abnehmen“ nicht allein entscheiden. Optionen mit Empfehlung nennen, dann die Entscheidung abwarten.
 - Python 3.12+, deutsche Namen für Fachbegriffe, Typannotationen überall.
 - Tests rufen nie AWS auf. Der Bedrock-Client wird als Parameter übergeben und im Test ersetzt.
