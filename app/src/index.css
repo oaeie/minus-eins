@@ -47,9 +47,10 @@
 
 body {
   margin: 0;
-  /* Long German compounds ("Elektrokleingeräte") at large text sizes: hyphenate, else break. */
+  /* Long German compounds ("Elektrokleingeräte") at large text sizes: hyphenate, else break.
+     "anywhere", not "break-word": only it lets flex and grid items shrink below a long word. */
   hyphens: auto;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 main {

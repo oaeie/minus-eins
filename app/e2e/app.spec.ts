@@ -223,10 +223,19 @@ test('text at 200 % still fits: buttons wrap instead of scrolling sideways', asy
   await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'))
   await takePhoto(page)
   await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible()
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBe(0)
+  // Names what sticks out, so a failure on another system's fonts says where to look.
+  const tooWide = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth
+    return [...document.querySelectorAll('main *:not(.visually-hidden)')]
+      .filter((element) => element.getBoundingClientRect().right > width + 0.5)
+      .map((element) => `${element.tagName}: ${element.textContent?.slice(0, 30)}`)
+  })
+  expect(tooWide).toEqual([])
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(0)
 })
 
 test('the content security policy blocks nothing the app needs', async ({ page }) => {
