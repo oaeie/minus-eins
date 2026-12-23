@@ -1,0 +1,283 @@
+{
+  "$defs": {
+    "Action": {
+      "enum": [
+        "sell",
+        "donate",
+        "dispose"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "Analysis": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "recognition": {
+          "$ref": "#/$defs/Recognition"
+        },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
+        "check": {
+          "$ref": "#/$defs/CheckResult"
+        }
+      },
+      "required": [
+        "id",
+        "recognition",
+        "proposal",
+        "check"
+      ],
+      "title": "Analysis",
+      "type": "object"
+    },
+    "AnalysisRequest": {
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "AnalysisRequest",
+      "type": "object"
+    },
+    "Category": {
+      "enum": [
+        "battery",
+        "electrical_device",
+        "cooling_heating_device",
+        "lighting",
+        "paint_chemical",
+        "textile",
+        "furniture",
+        "media",
+        "toy",
+        "household",
+        "packaging",
+        "other"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "CheckResult": {
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rule"
+        }
+      },
+      "required": [
+        "status",
+        "reason"
+      ],
+      "title": "CheckResult",
+      "type": "object"
+    },
+    "Citation": {
+      "description": "An entry from the waste guide that a proposal relies on. Text stays in German.",
+      "properties": {
+        "waste_type": {
+          "title": "Waste Type",
+          "type": "string"
+        },
+        "disposal": {
+          "title": "Disposal",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "waste_type",
+        "disposal",
+        "source"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Condition": {
+      "enum": [
+        "like_new",
+        "used",
+        "damaged",
+        "unclear"
+      ],
+      "title": "Condition",
+      "type": "string"
+    },
+    "Confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "Decision": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "approved": {
+          "title": "Approved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "approved"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "DisposalRoute": {
+      "description": "The routes from the city's waste guide, condensed to fixed values.",
+      "enum": [
+        "residual_waste_bin",
+        "organic_bin",
+        "paper_bin",
+        "yellow_bag",
+        "recycling_center",
+        "hazardous_waste_collection",
+        "scrap_metal_collection",
+        "landfill_brandholz",
+        "bulky_waste_collection",
+        "green_waste_collection",
+        "used_clothing_collection",
+        "retailer",
+        "private_disposal_company"
+      ],
+      "title": "DisposalRoute",
+      "type": "string"
+    },
+    "Proposal": {
+      "description": "What the agent proposes. `check` verifies it before it is shown.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "disposal_route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DisposalRoute"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "citation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Citation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reasoning": {
+          "maxLength": 500,
+          "minLength": 2,
+          "title": "Reasoning",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "reasoning"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "Recognition": {
+      "description": "What the photo shows. Not yet a proposal where it should go.",
+      "properties": {
+        "item": {
+          "maxLength": 80,
+          "minLength": 2,
+          "title": "Item",
+          "type": "string"
+        },
+        "category": {
+          "$ref": "#/$defs/Category"
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition"
+        },
+        "has_battery": {
+          "title": "Has Battery",
+          "type": "boolean"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        }
+      },
+      "required": [
+        "item",
+        "category",
+        "condition",
+        "has_battery",
+        "confidence"
+      ],
+      "title": "Recognition",
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "approval_possible",
+        "referral",
+        "new_photo"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "UploadTarget": {
+      "description": "Presigned URL for the direct upload to S3. The photo never passes through the Lambda.",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "title": "UploadTarget",
+      "type": "object"
+    }
+  },
+  "title": "Minus Eins API"
+}
