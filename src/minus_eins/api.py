@@ -1,7 +1,7 @@
-"""Vertrag zwischen Backend und App. Die App erzeugt ihre Typen aus diesem Schema.
+"""Contract between backend and app. The app generates its types from this schema.
 
-Ablauf (Etappe 4): Upload-Ziel holen, Foto direkt nach S3 laden, Analyse anfordern, dann
-gibt der Nutzer frei oder verwirft. Ohne Freigabe passiert nichts.
+Flow (stage 4): get an upload target, upload the photo straight to S3, request the analysis,
+then the user approves or discards. Without approval nothing happens.
 """
 
 import json
@@ -11,41 +11,41 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
-from minus_eins.modelle import Erkennung, Vorschlag
-from minus_eins.pruefen import Pruefergebnis
+from minus_eins.check import CheckResult
+from minus_eins.models import Proposal, Recognition
 
 
-class UploadZiel(BaseModel):
-    """Signierte URL für den direkten Upload nach S3. Das Foto geht nie durch die Lambda."""
+class UploadTarget(BaseModel):
+    """Presigned URL for the direct upload to S3. The photo never passes through the Lambda."""
 
     url: str
-    schluessel: str
+    key: str
 
 
-class AnalyseAnfrage(BaseModel):
-    schluessel: str
+class AnalysisRequest(BaseModel):
+    key: str
 
 
-class Analyse(BaseModel):
+class Analysis(BaseModel):
     id: str
-    erkennung: Erkennung
-    vorschlag: Vorschlag
-    pruefung: Pruefergebnis
+    recognition: Recognition
+    proposal: Proposal
+    check: CheckResult
 
 
-class Entscheidung(BaseModel):
+class Decision(BaseModel):
     id: str
-    freigegeben: bool
+    approved: bool
 
 
-MODELLE: list[type[BaseModel]] = [UploadZiel, AnalyseAnfrage, Analyse, Entscheidung]
+MODELS: list[type[BaseModel]] = [UploadTarget, AnalysisRequest, Analysis, Decision]
 
 
 def schema() -> dict[str, Any]:
-    _, gesamt = models_json_schema([(m, "validation") for m in MODELLE], title="Minus Eins API")
-    return gesamt
+    _, combined = models_json_schema([(m, "validation") for m in MODELS], title="Minus Eins API")
+    return combined
 
 
-def schema_schreiben(ziel: Path) -> None:
-    ziel.parent.mkdir(parents=True, exist_ok=True)
-    ziel.write_text(json.dumps(schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+def write_schema(target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

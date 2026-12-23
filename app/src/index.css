@@ -1,10 +1,10 @@
-/* Mobil zuerst: eine Spalte, große Schaltflächen, gut mit dem Daumen erreichbar. */
+/* Mobile first: one column, large buttons, easy to reach with a thumb. */
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
-  --akzent: #1f7a4d;
-  --rand: color-mix(in srgb, currentColor 20%, transparent);
+  --accent: #1f7a4d;
+  --border: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 * {
@@ -34,25 +34,25 @@ h1 {
   margin: 0;
 }
 
-.zaehler {
+.counter {
   font-weight: 600;
   margin: 0;
 }
 
-.karte {
-  border: 1px solid var(--rand);
+.card {
+  border: 1px solid var(--border);
   border-radius: 0.75rem;
   padding: 1rem;
 }
 
-.karte h2 {
+.card h2 {
   margin-top: 0;
 }
 
 blockquote {
   margin: 0;
   padding: 0.5rem 0.75rem;
-  border-left: 4px solid var(--akzent);
+  border-left: 4px solid var(--accent);
 }
 
 blockquote footer {
@@ -60,31 +60,31 @@ blockquote footer {
   opacity: 0.8;
 }
 
-.knoepfe {
+.buttons {
   display: flex;
   gap: 0.5rem;
   margin-top: 1rem;
 }
 
 button,
-.knopf {
+.button {
   font: inherit;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
-  border: 1px solid var(--rand);
+  border: 1px solid var(--border);
   background: transparent;
   color: inherit;
   cursor: pointer;
   text-align: center;
 }
 
-.haupt {
-  background: var(--akzent);
-  border-color: var(--akzent);
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
   color: white;
 }
 
-.gross {
+.large {
   display: block;
   padding: 2rem 1rem;
   font-size: 1.25rem;

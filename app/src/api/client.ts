@@ -1,43 +1,45 @@
-import type { Analyse, AnalyseAnfrage, Entscheidung, UploadZiel } from './typen'
+import type { Analysis, AnalysisRequest, Decision, UploadTarget } from './types'
 
-// Alle Aufrufe des Backends. In der Entwicklung beantwortet sie die Attrappe in attrappe.ts.
+// All calls to the backend. During development the mock in mock.ts answers them.
 
 export interface Backend {
-  analysieren(foto: Blob): Promise<Analyse>
-  entscheiden(entscheidung: Entscheidung): Promise<void>
+  analyze(photo: Blob): Promise<Analysis>
+  decide(decision: Decision): Promise<void>
 }
 
-async function json<T>(antwort: Response): Promise<T> {
-  if (!antwort.ok) throw new Error(`Backend antwortet mit ${antwort.status}`)
-  return (await antwort.json()) as T
+async function json<T>(response: Response): Promise<T> {
+  if (!response.ok) throw new Error(`Backend antwortet mit ${response.status}`)
+  return (await response.json()) as T
 }
 
-export function backend(basis = '/api'): Backend {
+export function backend(base = '/api'): Backend {
   return {
-    async analysieren(foto) {
-      const ziel = await json<UploadZiel>(await fetch(`${basis}/upload-ziel`, { method: 'POST' }))
-      const upload = await fetch(ziel.url, {
+    async analyze(photo) {
+      const target = await json<UploadTarget>(
+        await fetch(`${base}/upload-target`, { method: 'POST' }),
+      )
+      const upload = await fetch(target.url, {
         method: 'PUT',
-        body: await foto.arrayBuffer(), // Bytes statt Blob, das klappt im Browser und im Test
+        body: await photo.arrayBuffer(), // bytes instead of a Blob: works in the browser and in tests
         headers: { 'Content-Type': 'image/jpeg' },
       })
       if (!upload.ok) throw new Error(`Upload fehlgeschlagen: ${upload.status}`)
-      const anfrage: AnalyseAnfrage = { schluessel: ziel.schluessel }
-      return json<Analyse>(
-        await fetch(`${basis}/analyse`, {
+      const request: AnalysisRequest = { key: target.key }
+      return json<Analysis>(
+        await fetch(`${base}/analysis`, {
           method: 'POST',
-          body: JSON.stringify(anfrage),
+          body: JSON.stringify(request),
           headers: { 'Content-Type': 'application/json' },
         }),
       )
     },
-    async entscheiden(entscheidung) {
-      const antwort = await fetch(`${basis}/entscheidung`, {
+    async decide(decision) {
+      const response = await fetch(`${base}/decision`, {
         method: 'POST',
-        body: JSON.stringify(entscheidung),
+        body: JSON.stringify(decision),
         headers: { 'Content-Type': 'application/json' },
       })
-      if (!antwort.ok) throw new Error(`Backend antwortet mit ${antwort.status}`)
+      if (!response.ok) throw new Error(`Backend antwortet mit ${response.status}`)
     },
   }
 }

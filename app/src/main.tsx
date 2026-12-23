@@ -3,19 +3,19 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
 
-// In der Entwicklung antwortet die Attrappe statt des Backends. Aus mit VITE_ATTRAPPE=aus.
-async function attrappeStarten() {
-  if (!import.meta.env.DEV || import.meta.env.VITE_ATTRAPPE === 'aus') return
+// During development the mock answers instead of the backend. Turn off with VITE_MOCK=off.
+async function startMock() {
+  if (!import.meta.env.DEV || import.meta.env.VITE_MOCK === 'off') return
   const { setupWorker } = await import('msw/browser')
-  const { handlers } = await import('./api/attrappe')
+  const { handlers } = await import('./api/mock')
   await setupWorker(...handlers()).start({ onUnhandledFrame: 'bypass' })
 }
 
-const wurzel = document.getElementById('root')
-if (!wurzel) throw new Error('Element #root fehlt in index.html')
+const root = document.getElementById('root')
+if (!root) throw new Error('Element #root fehlt in index.html')
 
-void attrappeStarten().then(() =>
-  createRoot(wurzel).render(
+void startMock().then(() =>
+  createRoot(root).render(
     <StrictMode>
       <App />
     </StrictMode>,

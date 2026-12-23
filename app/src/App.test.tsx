@@ -2,73 +2,73 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import App from './App'
-import { BEISPIELE, handlers } from './api/attrappe'
-import type { Analyse, Entscheidung } from './api/typen'
+import { EXAMPLES, handlers } from './api/mock'
+import type { Analysis, Decision } from './api/types'
 import { server } from './test/setup'
 
-// Im Test gibt es kein Canvas: Das Foto wird unverändert weitergegeben.
-const vorbereiten = async (foto: Blob) => foto
+// There is no canvas in tests: the photo is passed on unchanged.
+const prepare = async (photo: Blob) => photo
 
-function nur(analyse: Analyse) {
-  server.use(...handlers([analyse]))
+function only(analysis: Analysis) {
+  server.use(...handlers([analysis]))
 }
 
-async function fotoWaehlen() {
-  const nutzer = userEvent.setup()
-  render(<App vorbereiten={vorbereiten} />)
-  const datei = new File(['x'], 'foto.jpg', { type: 'image/jpeg' })
-  await nutzer.upload(screen.getByLabelText('Foto machen'), datei)
-  return nutzer
+async function selectPhoto() {
+  const user = userEvent.setup()
+  render(<App prepare={prepare} />)
+  const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' })
+  await user.upload(screen.getByLabelText('Foto machen'), file)
+  return user
 }
 
-const [freigabe, verweis, neuesFoto] = BEISPIELE as [Analyse, Analyse, Analyse]
+const [approval, referral, newPhoto] = EXAMPLES as [Analysis, Analysis, Analysis]
 
-it('zeigt Vorschlag mit Textstelle und zählt nach der Freigabe hoch', async () => {
-  nur(freigabe)
-  const entscheidungen: Entscheidung[] = []
+it('shows the proposal with citation and counts up after approval', async () => {
+  only(approval)
+  const decisions: Decision[] = []
   server.use(
-    http.post('/api/entscheidung', async ({ request }) => {
-      entscheidungen.push((await request.json()) as Entscheidung)
+    http.post('/api/decision', async ({ request }) => {
+      decisions.push((await request.json()) as Decision)
       return new HttpResponse(null, { status: 204 })
     }),
   )
 
-  const nutzer = await fotoWaehlen()
+  const user = await selectPhoto()
 
   expect(await screen.findByRole('heading', { name: 'Toaster' })).toBeInTheDocument()
   expect(screen.getByText(/über Wertstoffhof/)).toBeInTheDocument()
   expect(screen.getByText(/Elektrokleingeräte: Wertstoffhof/)).toBeInTheDocument()
   expect(screen.getByLabelText('Gegenstände weg')).toHaveTextContent('0 weg')
 
-  await nutzer.click(screen.getByRole('button', { name: 'Freigeben' }))
+  await user.click(screen.getByRole('button', { name: 'Freigeben' }))
 
   expect(await screen.findByLabelText('Gegenstände weg')).toHaveTextContent('1 weg')
-  expect(entscheidungen).toEqual([{ id: 'beispiel-freigabe', freigegeben: true }])
+  expect(decisions).toEqual([{ id: 'example-approval', approved: true }])
 })
 
-it('verwerfen zählt nicht hoch', async () => {
-  nur(freigabe)
-  const nutzer = await fotoWaehlen()
-  await nutzer.click(await screen.findByRole('button', { name: 'Verwerfen' }))
+it('discarding does not count up', async () => {
+  only(approval)
+  const user = await selectPhoto()
+  await user.click(await screen.findByRole('button', { name: 'Verwerfen' }))
   expect(await screen.findByLabelText('Gegenstände weg')).toHaveTextContent('0 weg')
 })
 
-it('bei Verweis gibt es keine Freigabe', async () => {
-  nur(verweis)
-  await fotoWaehlen()
+it('a referral offers no approval', async () => {
+  only(referral)
+  await selectPhoto()
   expect(await screen.findByRole('alert')).toHaveTextContent(/Abfallberatung/)
   expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
 })
 
-it('bei unsicherer Erkennung wird ein neues Foto verlangt', async () => {
-  nur(neuesFoto)
-  await fotoWaehlen()
+it('an uncertain recognition asks for a new photo', async () => {
+  only(newPhoto)
+  await selectPhoto()
   expect(await screen.findByRole('button', { name: 'Neues Foto' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
 })
 
-it('zeigt einen Fehler, wenn das Backend nicht antwortet', async () => {
-  server.use(http.post('/api/upload-ziel', () => new HttpResponse(null, { status: 503 })))
-  await fotoWaehlen()
+it('shows an error when the backend does not answer', async () => {
+  server.use(http.post('/api/upload-target', () => new HttpResponse(null, { status: 503 })))
+  await selectPhoto()
   expect(await screen.findByRole('alert')).toHaveTextContent(/503/)
 })

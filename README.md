@@ -58,9 +58,9 @@ Der Alarm warnt nur, er stoppt nichts. Die IAM-Policy erlaubt nur den Aufruf die
 **Ein Foto erkennen oder ein Testset auswerten:**
 
 ```bash
-uv run minus-eins erkennen foto.jpg
-cp testset/beispiel.csv testset/faelle.csv   # eigene Fälle eintragen, Fotos nach testset/fotos/
-uv run minus-eins messen
+uv run minus-eins recognize foto.jpg
+cp testset/example.csv testset/cases.csv   # eigene Fälle eintragen, Fotos nach testset/photos/
+uv run minus-eins evaluate
 ```
 
 **App im Browser, mit Attrappe statt Backend.** Du brauchst Node 26. Die Attrappe beantwortet alle Aufrufe mit erfundenen Beispielen, es fallen keine Kosten an.
@@ -72,7 +72,7 @@ npm run dev              # http://localhost:5173, auf dem Handy über die Netzwe
 npm test
 ```
 
-Ändert sich ein Modell in `src/minus_eins/api.py`: `uv run minus-eins schema`, dann in `app/` `npm run typen`.
+Ändert sich ein Modell in `src/minus_eins/api.py`: `uv run minus-eins schema`, dann in `app/` `npm run types`.
 
 ## Datenschutz
 
