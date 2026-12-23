@@ -1,9 +1,9 @@
-"""Kommandozeile: `minus-eins erkennen <foto>`, `messen` und `schema`."""
+"""Kommandozeile: `minus-eins erkennen <foto>`, `messen`, `abfall-abc` und `schema`."""
 
 import argparse
 import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from statistics import median
 
@@ -11,6 +11,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 
+from minus_eins import abfall_abc
 from minus_eins.api import schema_schreiben
 from minus_eins.bild import foto_vorbereiten
 from minus_eins.erkennen import ErkennungFehlgeschlagen, erkennen
@@ -18,6 +19,7 @@ from minus_eins.messen import Bericht, faelle_laden, messen
 
 TESTSET = Path("testset")
 ERGEBNISSE = Path("ergebnisse")
+DATEN = Path("daten")
 APP_SCHEMA = Path("app/src/api/schema.json")
 
 
@@ -28,12 +30,15 @@ def main() -> None:
     foto = befehle.add_parser("erkennen", help="ein Foto erkennen")
     foto.add_argument("pfad", type=Path)
     befehle.add_parser("messen", help="ganzes Testset auswerten")
+    befehle.add_parser("abfall-abc", help="Abfall-ABC der Stadt laden, nach daten/")
     befehle.add_parser("schema", help="API-Schema für die App schreiben")
     args = parser.parse_args()
 
     try:
         if args.befehl == "erkennen":
             _erkennen(args.pfad)
+        elif args.befehl == "abfall-abc":
+            _abfall_abc()
         elif args.befehl == "schema":
             schema_schreiben(APP_SCHEMA)
             print(f"Geschrieben: {APP_SCHEMA}. Danach in app/: npm run typen")
@@ -45,6 +50,15 @@ def main() -> None:
         sys.exit(f"Keine gültige Antwort vom Modell: {fehler}")
     except (BotoCoreError, ClientError) as fehler:
         sys.exit(f"AWS-Fehler: {fehler}\nProfil, Region und Rechte prüfen (README).")
+
+
+def _abfall_abc() -> None:
+    eintraege = abfall_abc.laden(abfall_abc.QUELLE, date.today())
+    if not eintraege:
+        sys.exit("Keine Einträge gefunden. Hat sich der Aufbau der Seite geändert?")
+    ziel = DATEN / "abfall-abc.csv"
+    abfall_abc.csv_schreiben(eintraege, ziel)
+    print(f"{len(eintraege)} Einträge gespeichert: {ziel}")
 
 
 def _verbindung():
