@@ -46,3 +46,81 @@ def test_report_counts_hits_errors_and_hazards():
     assert [r.case.file for r in report.missed] == ["fernbedienung.heic"]
     assert report.results[4].error == "keine Antwort"
     assert report.cost(price_input=1.0, price_output=10.0) == pytest.approx(0.008)
+
+
+def write_cases(tmp_path: Path, *rows: str) -> Path:
+    path = tmp_path / "cases.csv"
+    path.write_text("\n".join(["file;names;category;has_battery", *rows]) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("value", ["ja", "true", "1", ""])
+def test_unknown_battery_value_stops_with_line_number(tmp_path, value):
+    """A typo must not quietly turn a battery case into a harmless one."""
+    path = write_cases(
+        tmp_path, "a.jpg;Toaster;electrical_device;no", f"b.jpg;Akku;battery;{value}"
+    )
+    with pytest.raises(ValueError, match="Zeile 3"):
+        load_cases(path)
+
+
+@pytest.mark.parametrize(
+    "row", ["a.jpg;Akku;batterie;yes", "a.jpg;;battery;yes", "a.jpg;Akku;battery"]
+)
+def test_broken_rows_stop_with_line_number(tmp_path, row):
+    with pytest.raises(ValueError, match="Zeile 2"):
+        load_cases(write_cases(tmp_path, row))
+
+
+def test_blank_lines_and_byte_order_mark_are_fine(tmp_path):
+    path = tmp_path / "cases.csv"
+    path.write_text(
+        "\ufefffile;names;category;has_battery\na.jpg;Akku;battery;YES\n;;;\n", encoding="utf-8"
+    )
+    assert [c.has_battery for c in load_cases(path)] == [True]
+
+
+def test_failed_case_keeps_its_cost_and_the_run_goes_on():
+    cases = load_cases(EXAMPLE)[:2]
+
+    def recognize(file: str):
+        if file == cases[0].file:
+            raise RecognitionFailed("kaputt", Usage(input_tokens=300, output_tokens=7))
+        return answer("Fernbedienung", "electrical_device", battery=True)
+
+    report = evaluate(cases, "model", recognize, prompt_version="abc123")
+    assert report.results[0].usage.input_tokens == 300
+    assert report.results[1].correct
+    assert report.prompt_version == "abc123"
+
+
+def test_parts_are_counted_separately():
+    cases = load_cases(EXAMPLE)[:2]  # toaster: electrical, no battery; remote: electrical, battery
+    answers = {
+        "toaster.jpg": answer("Toaster", "household"),  # name right, category wrong
+        "fernbedienung.heic": answer("Fernbedienung", "electrical_device", battery=False),
+    }
+    report = evaluate(cases, "model", lambda f: answers[f])
+    assert report.count("name_ok") == 2
+    assert report.count("category_ok") == 1
+    assert report.count("battery_ok") == 1
+    assert report.count("correct") == 1
+
+
+def test_false_alarm_is_harmless_seen_as_hazardous():
+    cases = load_cases(EXAMPLE)[3:4]  # jeans
+    report = evaluate(cases, "model", lambda f: answer("Jeans", "electrical_device"))
+    assert report.count("false_alarm") == 1
+    assert report.missed == []
+
+
+def test_median_ignores_failures():
+    cases = load_cases(EXAMPLE)[:3]
+
+    def recognize(file: str):
+        if file == cases[0].file:
+            raise RecognitionFailed("kaputt")
+        return answer("Toaster", "electrical_device")  # 800 ms each
+
+    assert evaluate(cases, "model", recognize).median_milliseconds == 800
+    assert evaluate(cases[:1], "model", recognize).median_milliseconds is None

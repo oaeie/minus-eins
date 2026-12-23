@@ -1,3 +1,4 @@
+import { BackendError } from '../errors'
 import type { Analysis, AnalysisRequest, Decision, UploadTarget } from './types'
 
 // All calls to the backend. During development the mock in mock.ts answers them.
@@ -8,7 +9,7 @@ export interface Backend {
 }
 
 async function json<T>(response: Response): Promise<T> {
-  if (!response.ok) throw new Error(`Backend antwortet mit ${response.status}`)
+  if (!response.ok) throw new BackendError(response.status, `Backend antwortet mit ${response.status}`)
   return (await response.json()) as T
 }
 
@@ -23,7 +24,7 @@ export function backend(base = '/api'): Backend {
         body: await photo.arrayBuffer(), // bytes instead of a Blob: works in the browser and in tests
         headers: { 'Content-Type': 'image/jpeg' },
       })
-      if (!upload.ok) throw new Error(`Upload fehlgeschlagen: ${upload.status}`)
+      if (!upload.ok) throw new BackendError(upload.status, `Upload fehlgeschlagen: ${upload.status}`)
       const request: AnalysisRequest = { key: target.key }
       return json<Analysis>(
         await fetch(`${base}/analysis`, {
@@ -39,7 +40,9 @@ export function backend(base = '/api'): Backend {
         body: JSON.stringify(decision),
         headers: { 'Content-Type': 'application/json' },
       })
-      if (!response.ok) throw new Error(`Backend antwortet mit ${response.status}`)
+      if (!response.ok) {
+        throw new BackendError(response.status, `Backend antwortet mit ${response.status}`)
+      }
     },
   }
 }

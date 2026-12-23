@@ -23,3 +23,7 @@ export const ROUTE: Record<DisposalRoute, string> = {
   retailer: 'Fachhandel',
   private_disposal_company: 'Privater Entsorger',
 }
+
+// The city's waste guide, for users who want to check a rule themselves.
+export const WASTE_GUIDE_URL =
+  'https://www.bad-homburg.de/de/stadt/betriebshof/abfallmanagement/abfall-abc'

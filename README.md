@@ -4,7 +4,7 @@ Jeden Tag ein Gegenstand weniger. Du fotografierst, was weg kann, und die App sc
 
 Eine Demo-App für Amazon Bedrock: Bilderkennung, RAG, Agent mit Tools und Guardrails an einem echten Alltagsproblem.
 
-**Stand:** Etappe 1 von 5. Die Erkennung per Foto ist gebaut, die Regelsuche, der Agent und die Oberfläche folgen.
+**Stand:** Erkennung per Foto, feste Prüfregeln, Dokumente für die Wissensdatenbank und das App-Gerüst (mit Mock statt Backend) sind gebaut. Es fehlen Bedrock-Messläufe, Regelsuche, Agent und Betrieb auf AWS.
 
 ## Architektur
 
@@ -12,7 +12,7 @@ Eine Demo-App für Amazon Bedrock: Bilderkennung, RAG, Agent mit Tools und Guard
 flowchart LR
   F[Foto] --> E[1 Erkennen<br/>Nova 2 Lite]
   E -.-> V[2 Vorschlagen<br/>Agent mit Tools]
-  V -.-> P[3 Prüfen<br/>fester Code]
+  V -.-> P[3 Prüfen<br/>fester Code, gebaut]
   P -.-> N[Freigabe durch Nutzer]
   V <-.-> K[(Knowledge Base<br/>Abfallregeln)]
 ```

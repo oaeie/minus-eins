@@ -1,5 +1,7 @@
 """Step 1: send a photo to Bedrock and get back a validated `Recognition`."""
 
+import hashlib
+import json
 from typing import Any
 
 from pydantic import ValidationError
@@ -38,8 +40,18 @@ SCHEMA: dict[str, Any] = {
 }
 
 
+# Changes whenever prompt or schema change, so each evaluation run names what it measured.
+PROMPT_VERSION = hashlib.sha256(
+    (SYSTEM + json.dumps(SCHEMA, sort_keys=True)).encode("utf-8")
+).hexdigest()[:12]
+
+
 class RecognitionFailed(Exception):
-    """The model did not return a valid answer, not even on the second attempt."""
+    """No valid answer, not even on the second attempt. Carries what the attempts cost."""
+
+    def __init__(self, message: str, usage: Usage | None = None) -> None:
+        super().__init__(message)
+        self.usage = usage or Usage()
 
 
 def recognize(client: Any, model_id: str, jpeg: bytes) -> tuple[Recognition, Usage]:
@@ -76,21 +88,35 @@ def recognize(client: Any, model_id: str, jpeg: bytes) -> tuple[Recognition, Usa
             },
             inferenceConfig={"maxTokens": 500, "temperature": 0},
         )
-        usage.input_tokens += response["usage"]["inputTokens"]
-        usage.output_tokens += response["usage"]["outputTokens"]
-        usage.milliseconds += response["metrics"]["latencyMs"]
+        # Missing counters must not cost the result, so they count as zero.
+        usage.input_tokens += response.get("usage", {}).get("inputTokens", 0)
+        usage.output_tokens += response.get("usage", {}).get("outputTokens", 0)
+        usage.milliseconds += response.get("metrics", {}).get("latencyMs", 0)
 
         try:
             return Recognition.model_validate(_tool_input(response)), usage
-        except (ValidationError, LookupError) as error:
+        except ValidationError as error:
+            last_error = _describe(error)
+        except LookupError as error:
             last_error = str(error)
-            question = f"Was ist das? Deine letzte Antwort war ungültig: {last_error}"
+        question = f"Was ist das? Deine letzte Antwort war ungültig: {last_error}"
 
-    raise RecognitionFailed(last_error)
+    raise RecognitionFailed(last_error, usage)
+
+
+def _describe(error: ValidationError) -> str:
+    """Field and error type only. The rejected values may come from text on the photo, and
+    they must not travel back into the next prompt."""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in e['loc']) or 'Antwort'}: {e['type']}"
+        for e in error.errors()
+    )
 
 
 def _tool_input(response: dict[str, Any]) -> dict[str, Any]:
-    for block in response["output"]["message"]["content"]:
-        if "toolUse" in block:
-            return block["toolUse"]["input"]
-    raise LookupError("Antwort enthält keinen Tool-Aufruf")
+    content = response.get("output", {}).get("message", {}).get("content", [])
+    for block in content:
+        tool_use = block.get("toolUse")
+        if tool_use and tool_use.get("name") == TOOL_NAME:
+            return tool_use.get("input", {})
+    raise LookupError(f"Antwort enthält keinen Aufruf von {TOOL_NAME}")

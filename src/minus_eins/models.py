@@ -1,8 +1,9 @@
 """Data models. Pydantic checks at runtime what TypeScript only checks at build time."""
 
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class Category(StrEnum):
@@ -102,12 +103,21 @@ HOUSEHOLD_BINS = frozenset(
 )
 
 
-class Citation(BaseModel):
-    """An entry from the waste guide that a proposal relies on. Text stays in German."""
+# Blank strings must not count as evidence; long ones are not a quote from the guide.
+CitationText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
 
-    waste_type: str
-    disposal: str
-    source: str
+
+class Citation(BaseModel):
+    """An entry from the waste guide that a proposal relies on. Text stays in German.
+
+    Written by the model, so `check` only trusts it after looking it up in the real guide.
+    """
+
+    waste_type: CitationText
+    disposal: CitationText
+    source: CitationText
 
 
 class Proposal(BaseModel):

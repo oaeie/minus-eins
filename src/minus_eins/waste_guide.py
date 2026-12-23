@@ -85,6 +85,16 @@ def fetch(url: str, as_of: date, download: Callable[[str], str] = _download) -> 
     return parse_entries(download(url), as_of)
 
 
+def lookup(entries: list[WasteEntry]) -> dict[str, WasteEntry]:
+    """Entries by waste type, for `check`. Duplicates would make a citation ambiguous."""
+    result: dict[str, WasteEntry] = {}
+    for entry in entries:
+        if entry.waste_type in result:
+            raise ValueError(f"Abfallart doppelt im Abfall-ABC: {entry.waste_type}")
+        result[entry.waste_type] = entry
+    return result
+
+
 def write_csv(entries: list[WasteEntry], target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8", newline="") as file:

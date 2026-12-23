@@ -61,19 +61,19 @@ test('the uploaded photo is upright, small and carries no GPS or other metadata'
 test('approve: proposal with citation, then the counter goes up and stays', async ({ page }) => {
   const backend = await fakeBackend(page, approval)
   await page.goto('/')
-  await expect(page.getByLabel('Gegenstände weg')).toHaveText('0 weg')
+  await expect(page.getByText('0 Gegenstände weg', { exact: true })).toBeAttached()
 
   await takePhoto(page)
-  const result = page.getByRole('region', { name: 'Ergebnis' })
+  const result = page.getByRole('region', { name: 'Toaster' })
   await expect(result).toContainText('Entsorgen über Wertstoffhof')
   await expect(result).toContainText('Elektrokleingeräte: Wertstoffhof')
   await page.getByRole('button', { name: 'Freigeben' }).click()
 
-  await expect(page.getByLabel('Gegenstände weg')).toHaveText('1 weg')
+  await expect(page.getByText('1 Gegenstände weg', { exact: true })).toBeAttached()
   expect(backend.decisions).toEqual([{ id: 'example-approval', approved: true }])
 
   await page.reload()
-  await expect(page.getByLabel('Gegenstände weg')).toHaveText('1 weg')
+  await expect(page.getByText('1 Gegenstände weg', { exact: true })).toBeAttached()
 })
 
 test('referral: reason shown, approval impossible', async ({ page }) => {
@@ -81,36 +81,75 @@ test('referral: reason shown, approval impossible', async ({ page }) => {
   await page.goto('/')
   await takePhoto(page)
 
-  await expect(page.getByRole('alert')).toContainText('Abfallberatung')
+  await expect(page.getByRole('region', { name: 'Akku' })).toContainText('Abfallberatung')
   await expect(page.getByRole('button', { name: 'Freigeben' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Verstanden' }).click()
 
-  await expect(page.getByText('Foto machen')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Foto machen' })).toBeVisible()
   expect(backend.decisions).toEqual([{ id: 'example-referral', approved: false }])
 })
 
-test('backend down: a clear error and a way back', async ({ page }) => {
-  await page.route('**/api/upload-target', (route) => route.fulfill({ status: 503 }))
+test('backend busy: a plain message, then a retry with the same photo', async ({ page }) => {
+  const backend = await fakeBackend(page, approval)
+  let attempts = 0
+  await page.route('**/api/analysis', (route) => {
+    attempts += 1
+    return attempts === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: approval })
+  })
   await page.goto('/')
   await takePhoto(page)
 
-  await expect(page.getByRole('alert')).toContainText('503')
-  await page.getByRole('button', { name: 'Zurück' }).click()
-  await expect(page.getByText('Foto machen')).toBeVisible()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('Gerade ist viel los')
+  await expect(alert).not.toContainText('503')
+  await page.getByRole('button', { name: 'Nochmal versuchen' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Toaster' })).toBeVisible()
+  // The retry sends the same prepared photo again: no new photo needed.
+  expect(backend.uploads).toHaveLength(2)
+  expect(backend.uploads[1]!.equals(backend.uploads[0]!)).toBe(true)
 })
 
-test('fits the phone: main button reachable, large enough, no sideways scrolling', async ({
+test('fits the phone: buttons reachable, large enough, no sideways scrolling', async ({
   page,
 }) => {
+  await fakeBackend(page, approval)
   await page.goto('/')
-  const button = page.getByText('Foto machen')
-  await expect(button).toBeInViewport()
-  const box = await button.boundingBox()
-  expect(box?.height).toBeGreaterThanOrEqual(44) // minimum touch target
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBe(0)
+  const noSidewaysScrolling = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+  const photoButton = page.getByRole('button', { name: 'Foto machen' })
+  await expect(photoButton).toBeInViewport()
+  expect((await photoButton.boundingBox())?.height).toBeGreaterThanOrEqual(44) // touch target
+  expect(await noSidewaysScrolling()).toBe(0)
+
+  await takePhoto(page) // the result card with citation is the widest screen
+  for (const name of ['Freigeben', 'Verwerfen']) {
+    const button = page.getByRole('button', { name })
+    await button.scrollIntoViewIfNeeded()
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  }
+  expect(await noSidewaysScrolling()).toBe(0)
+})
+
+test('the content security policy blocks nothing the app needs', async ({ page }) => {
+  const violations: string[] = []
+  page.on('console', (message) => {
+    if (/content security policy/i.test(message.text())) violations.push(message.text())
+  })
+  page.on('pageerror', (error) => violations.push(error.message))
+  await fakeBackend(page, approval)
+  await page.goto('/')
+
+  const csp = await page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .getAttribute('content')
+  expect(csp).toContain("default-src 'self'")
+
+  await takePhoto(page)
+  await page.getByRole('button', { name: 'Freigeben' }).click()
+  await expect(page.getByText('1 Gegenstände weg', { exact: true })).toBeAttached()
+  expect(violations).toEqual([])
 })
 
 test('the production build contains no mock', async ({ page }) => {
@@ -123,7 +162,9 @@ test('the production build contains no mock', async ({ page }) => {
   expect(code).toContain('Foto machen') // sanity check: this is the app
   expect(code).not.toContain('example-approval')
   expect(code).not.toContain('setupWorker')
+  const dist = new URL('../dist/', import.meta.url).pathname
+  expect(readdirSync(dist)).not.toContain('mockServiceWorker.js')
 
   await page.goto('/')
-  await expect(page.getByText('Foto machen')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Foto machen' })).toBeVisible()
 })

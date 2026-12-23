@@ -95,17 +95,23 @@
       "type": "object"
     },
     "Citation": {
-      "description": "An entry from the waste guide that a proposal relies on. Text stays in German.",
+      "description": "An entry from the waste guide that a proposal relies on. Text stays in German.\n\nWritten by the model, so `check` only trusts it after looking it up in the real guide.",
       "properties": {
         "waste_type": {
+          "maxLength": 300,
+          "minLength": 1,
           "title": "Waste Type",
           "type": "string"
         },
         "disposal": {
+          "maxLength": 300,
+          "minLength": 1,
           "title": "Disposal",
           "type": "string"
         },
         "source": {
+          "maxLength": 300,
+          "minLength": 1,
           "title": "Source",
           "type": "string"
         }

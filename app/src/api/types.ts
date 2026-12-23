@@ -113,6 +113,8 @@ export interface Proposal {
 /**
  * An entry from the waste guide that a proposal relies on. Text stays in German.
  *
+ * Written by the model, so `check` only trusts it after looking it up in the real guide.
+ *
  * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
  * via the `definition` "Citation".
  */
