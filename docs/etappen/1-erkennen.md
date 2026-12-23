@@ -3,9 +3,9 @@
 **Fertig, wenn:** 18 von 20 Testfotos richtig erkannt sind und kein Gefahrgut übersehen wurde.
 **Themen:** Modellintegration, Converse API, Tool-Schema für feste Antwortform, Testen.
 
-- [x] Foto vorbereiten: drehen, verkleinern, Metadaten entfernen (`bild.py`)
-- [x] Bedrock aufrufen und Antwort prüfen (`erkennen.py`)
-- [x] Testset auswerten (`messen.py`)
+- [x] Foto vorbereiten: drehen, verkleinern, Metadaten entfernen (`image.py`)
+- [x] Bedrock aufrufen und Antwort prüfen (`recognize.py`)
+- [x] Testset auswerten (`evaluate.py`)
 - [x] AWS-Konto, Budget-Alarm und Rechte einrichten (README)
 - [x] 20 Fotos machen und beschriften
 - [ ] Erste Messung, Ergebnis in die Tabelle im README

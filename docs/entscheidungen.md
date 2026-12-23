@@ -11,4 +11,4 @@ Eine Zeile pro Entscheidung mit echter Alternative.
 | 2026-12-22 | Tool-Schema, geprüft mit Pydantic | Structured Outputs | Nova 2 Lite unterstützt sie auf Bedrock nicht |
 | 2026-12-22 | React im Browser | native iOS-App | Schwerpunkt der Demo ist die KI |
 | 2026-12-23 | Etappe 2 beginnt vor Abschluss von Etappe 1 | warten | Etappe 1 wartet auf die Freischaltung von Bedrock |
-| 2026-12-23 | Abfall-ABC nur lokal in `daten/` | im Repo veröffentlichen | Inhalte gehören der Stadt |
+| 2026-12-23 | Abfall-ABC nur lokal in `data/` | im Repo veröffentlichen | Inhalte gehören der Stadt |
