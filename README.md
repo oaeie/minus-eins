@@ -63,6 +63,17 @@ cp testset/beispiel.csv testset/faelle.csv   # eigene Fälle eintragen, Fotos na
 uv run minus-eins messen
 ```
 
+**App im Browser, mit Attrappe statt Backend.** Du brauchst Node 26. Die Attrappe beantwortet alle Aufrufe mit erfundenen Beispielen, es fallen keine Kosten an.
+
+```bash
+cd app
+npm ci
+npm run dev              # http://localhost:5173, auf dem Handy über die Netzwerkadresse
+npm test
+```
+
+Ändert sich ein Modell in `src/minus_eins/api.py`: `uv run minus-eins schema`, dann in `app/` `npm run typen`.
+
 ## Datenschutz
 
 - Fotos werden vor dem Upload verkleinert, GPS und andere Metadaten entfernt.

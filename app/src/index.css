@@ -1,0 +1,91 @@
+/* Mobil zuerst: eine Spalte, große Schaltflächen, gut mit dem Daumen erreichbar. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  --akzent: #1f7a4d;
+  --rand: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.zaehler {
+  font-weight: 600;
+  margin: 0;
+}
+
+.karte {
+  border: 1px solid var(--rand);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+
+.karte h2 {
+  margin-top: 0;
+}
+
+blockquote {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--akzent);
+}
+
+blockquote footer {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.knoepfe {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+button,
+.knopf {
+  font: inherit;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--rand);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+
+.haupt {
+  background: var(--akzent);
+  border-color: var(--akzent);
+  color: white;
+}
+
+.gross {
+  display: block;
+  padding: 2rem 1rem;
+  font-size: 1.25rem;
+}

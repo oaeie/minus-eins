@@ -1,0 +1,283 @@
+{
+  "$defs": {
+    "Aktion": {
+      "enum": [
+        "verkaufen",
+        "spenden",
+        "entsorgen"
+      ],
+      "title": "Aktion",
+      "type": "string"
+    },
+    "Analyse": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "erkennung": {
+          "$ref": "#/$defs/Erkennung"
+        },
+        "vorschlag": {
+          "$ref": "#/$defs/Vorschlag"
+        },
+        "pruefung": {
+          "$ref": "#/$defs/Pruefergebnis"
+        }
+      },
+      "required": [
+        "id",
+        "erkennung",
+        "vorschlag",
+        "pruefung"
+      ],
+      "title": "Analyse",
+      "type": "object"
+    },
+    "AnalyseAnfrage": {
+      "properties": {
+        "schluessel": {
+          "title": "Schluessel",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schluessel"
+      ],
+      "title": "AnalyseAnfrage",
+      "type": "object"
+    },
+    "Entscheidung": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "freigegeben": {
+          "title": "Freigegeben",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "freigegeben"
+      ],
+      "title": "Entscheidung",
+      "type": "object"
+    },
+    "Entsorgungsweg": {
+      "description": "Die Wege aus dem Abfall-ABC, zu festen Werten zusammengefasst.",
+      "enum": [
+        "restmuelltonne",
+        "biotonne",
+        "altpapiertonne",
+        "gelber_sack",
+        "wertstoffhof",
+        "schadstoffsammlung",
+        "metallabfuhr",
+        "deponie_brandholz",
+        "sperrmuellabholung",
+        "gruenabfuhr",
+        "altkleidersammlung",
+        "fachhandel",
+        "privater_entsorger"
+      ],
+      "title": "Entsorgungsweg",
+      "type": "string"
+    },
+    "Erkennung": {
+      "description": "Was auf dem Foto zu sehen ist. Noch kein Vorschlag, wohin damit.",
+      "properties": {
+        "gegenstand": {
+          "maxLength": 80,
+          "minLength": 2,
+          "title": "Gegenstand",
+          "type": "string"
+        },
+        "kategorie": {
+          "$ref": "#/$defs/Kategorie"
+        },
+        "zustand": {
+          "$ref": "#/$defs/Zustand"
+        },
+        "enthaelt_akku": {
+          "title": "Enthaelt Akku",
+          "type": "boolean"
+        },
+        "sicherheit": {
+          "$ref": "#/$defs/Sicherheit"
+        }
+      },
+      "required": [
+        "gegenstand",
+        "kategorie",
+        "zustand",
+        "enthaelt_akku",
+        "sicherheit"
+      ],
+      "title": "Erkennung",
+      "type": "object"
+    },
+    "Kategorie": {
+      "enum": [
+        "akku_batterie",
+        "elektrogeraet",
+        "kuehl_waermegeraet",
+        "leuchtmittel",
+        "farbe_chemie",
+        "textil",
+        "moebel",
+        "medien",
+        "spielzeug",
+        "haushalt",
+        "verpackung",
+        "sonstiges"
+      ],
+      "title": "Kategorie",
+      "type": "string"
+    },
+    "Pruefergebnis": {
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "grund": {
+          "title": "Grund",
+          "type": "string"
+        },
+        "regel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regel"
+        }
+      },
+      "required": [
+        "status",
+        "grund"
+      ],
+      "title": "Pruefergebnis",
+      "type": "object"
+    },
+    "Sicherheit": {
+      "enum": [
+        "hoch",
+        "mittel",
+        "niedrig"
+      ],
+      "title": "Sicherheit",
+      "type": "string"
+    },
+    "Status": {
+      "enum": [
+        "freigabe_moeglich",
+        "verweis",
+        "neues_foto"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "Textstelle": {
+      "description": "Ein Treffer aus dem Abfall-ABC, auf den sich ein Vorschlag stützt.",
+      "properties": {
+        "abfallart": {
+          "title": "Abfallart",
+          "type": "string"
+        },
+        "entsorgungsweg": {
+          "title": "Entsorgungsweg",
+          "type": "string"
+        },
+        "quelle": {
+          "title": "Quelle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "abfallart",
+        "entsorgungsweg",
+        "quelle"
+      ],
+      "title": "Textstelle",
+      "type": "object"
+    },
+    "UploadZiel": {
+      "description": "Signierte URL für den direkten Upload nach S3. Das Foto geht nie durch die Lambda.",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "schluessel": {
+          "title": "Schluessel",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "schluessel"
+      ],
+      "title": "UploadZiel",
+      "type": "object"
+    },
+    "Vorschlag": {
+      "description": "Was der Agent vorschlägt. Wird vor der Anzeige von `pruefen` kontrolliert.",
+      "properties": {
+        "aktion": {
+          "$ref": "#/$defs/Aktion"
+        },
+        "entsorgungsweg": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entsorgungsweg"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "textstelle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Textstelle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "begruendung": {
+          "maxLength": 500,
+          "minLength": 2,
+          "title": "Begruendung",
+          "type": "string"
+        }
+      },
+      "required": [
+        "aktion",
+        "begruendung"
+      ],
+      "title": "Vorschlag",
+      "type": "object"
+    },
+    "Zustand": {
+      "enum": [
+        "neuwertig",
+        "gebraucht",
+        "beschaedigt",
+        "unklar"
+      ],
+      "title": "Zustand",
+      "type": "string"
+    }
+  },
+  "title": "Minus Eins API"
+}

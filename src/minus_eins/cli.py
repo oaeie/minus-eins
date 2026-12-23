@@ -1,4 +1,4 @@
-"""Kommandozeile: `minus-eins erkennen <foto>` und `minus-eins messen`."""
+"""Kommandozeile: `minus-eins erkennen <foto>`, `messen` und `schema`."""
 
 import argparse
 import os
@@ -11,12 +11,14 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 
+from minus_eins.api import schema_schreiben
 from minus_eins.bild import foto_vorbereiten
 from minus_eins.erkennen import ErkennungFehlgeschlagen, erkennen
 from minus_eins.messen import Bericht, faelle_laden, messen
 
 TESTSET = Path("testset")
 ERGEBNISSE = Path("ergebnisse")
+APP_SCHEMA = Path("app/src/api/schema.json")
 
 
 def main() -> None:
@@ -26,11 +28,15 @@ def main() -> None:
     foto = befehle.add_parser("erkennen", help="ein Foto erkennen")
     foto.add_argument("pfad", type=Path)
     befehle.add_parser("messen", help="ganzes Testset auswerten")
+    befehle.add_parser("schema", help="API-Schema für die App schreiben")
     args = parser.parse_args()
 
     try:
         if args.befehl == "erkennen":
             _erkennen(args.pfad)
+        elif args.befehl == "schema":
+            schema_schreiben(APP_SCHEMA)
+            print(f"Geschrieben: {APP_SCHEMA}. Danach in app/: npm run typen")
         else:
             _messen()
     except FileNotFoundError as fehler:

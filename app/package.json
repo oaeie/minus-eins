@@ -1,0 +1,36 @@
+{
+  "name": "minus-eins-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -b --noEmit",
+    "test": "vitest run",
+    "typen": "json2ts -i src/api/schema.json -o src/api/typen.ts --unreachableDefinitions --additionalProperties false --bannerComment \"/* Erzeugt aus src/api/schema.json mit npm run typen. Nicht von Hand ändern. */\"",
+    "typen:pruefen": "npm run typen && git diff --exit-code -- src/api/typen.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "31.3.0",
+    "json-schema-to-typescript": "16.0.0",
+    "msw": "3.0.13",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "5.1.2"
+  }
+}
