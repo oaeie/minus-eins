@@ -3,7 +3,7 @@
 **Fertig, wenn:** 30 eigene Gegenstände damit aus dem Haus sind.
 **Themen:** Integration, IAM, Datenschutz, Beobachtbarkeit.
 
-- [ ] Lambda mit API Gateway. Vorher klären: Hält der Agent das Zeitlimit ein (API Gateway: 29 s), oder braucht es einen asynchronen Ablauf?
+- [ ] Lambda mit API Gateway, asynchron (entschieden): `POST /api/analysis` startet und gibt die ID zurück, `GET /api/analysis/{id}` liefert Status oder Ergebnis. Grund: API Gateway bricht nach 29 s ab
 - [ ] Foto-Upload direkt nach S3 über signierte URL, automatische Löschung nach einem Tag. Presigned POST mit Größengrenze und `image/jpeg`, Schlüssel erzeugt der Server unter der Cognito-ID
 - [ ] Lambda entfernt Metadaten noch einmal (`prepare_photo`), bevor das Foto zu Bedrock geht: der Browser ist nicht die einzige Sicherung
 - [ ] Freigabe auf dem Server prüfen: nur bei gespeichertem Status `approval_possible`, idempotent je Analyse

@@ -54,6 +54,8 @@ class Recognition(BaseModel):
     condition: Condition
     has_battery: bool
     confidence: Confidence
+    # Several items of equal weight: a proposal for one of them would be a guess.
+    multiple_items: bool = False
 
     @property
     def is_hazardous(self) -> bool:

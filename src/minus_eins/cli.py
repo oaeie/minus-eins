@@ -83,6 +83,10 @@ def _fetch_waste_guide() -> None:
 
 def _documents() -> None:
     entries = documents.load_entries(DATA / "waste-guide.csv")
+    try:
+        waste_guide.ensure_current(entries, date.today())
+    except ValueError as error:
+        sys.exit(str(error))
     target = DATA / "documents"
     count = documents.write_documents(entries, target, source=waste_guide.SOURCE)
     print(f"{count} Dokumente mit Metadaten gespeichert: {target}/")

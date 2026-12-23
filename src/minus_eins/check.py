@@ -20,6 +20,7 @@ from minus_eins.models import (
     Action,
     Category,
     Citation,
+    Condition,
     Confidence,
     DisposalRoute,
     Proposal,
@@ -27,13 +28,44 @@ from minus_eins.models import (
 )
 from minus_eins.waste_guide import WasteEntry
 
-COOLING_DEVICE_ROUTES = frozenset(
-    {DisposalRoute.SCRAP_METAL_COLLECTION, DisposalRoute.LANDFILL_BRANDHOLZ}
-)
+R = DisposalRoute
 
-# The only hazardous entry the concept lets into a household bin. Matched exactly against the
-# city's entry, never against model text: "nicht getrocknet" must not qualify.
+COOLING_DEVICE_ROUTES = frozenset({R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ})
+
+# Where hazardous items may go at all (positive list). A real citation is not enough: the model
+# could cite an unrelated entry, e.g. "Laub → Grünabfuhr" for a battery. Cooling and heating
+# devices have their own rule below.
+ALLOWED_ROUTES: dict[Category, frozenset[DisposalRoute]] = {
+    Category.BATTERY: frozenset({R.RECYCLING_CENTER, R.RETAILER, R.HAZARDOUS_WASTE_COLLECTION}),
+    Category.ELECTRICAL_DEVICE: frozenset(
+        {R.RECYCLING_CENTER, R.RETAILER, R.SCRAP_METAL_COLLECTION}
+    ),
+    Category.LIGHTING: frozenset({R.RECYCLING_CENTER, R.RETAILER, R.HAZARDOUS_WASTE_COLLECTION}),
+    Category.PAINT_CHEMICAL: frozenset(
+        {R.HAZARDOUS_WASTE_COLLECTION, R.RECYCLING_CENTER, R.PRIVATE_DISPOSAL_COMPANY}
+    ),
+}
+
+# The household-bin exceptions the city's waste guide names. Matched exactly against the city's
+# entry, never against model text: "Dispersionsfarbe nicht getrocknet" must not qualify.
+# Not here on purpose: "Kleber" (one entry for liquid and dried glue; a photo cannot tell).
 DRIED_EMULSION_PAINT = "Dispersionsfarbe getrocknet"
+HOUSEHOLD_BIN_EXCEPTIONS: dict[tuple[Category, str], DisposalRoute] = {
+    (Category.PAINT_CHEMICAL, DRIED_EMULSION_PAINT): R.RESIDUAL_WASTE_BIN,
+    (Category.PAINT_CHEMICAL, "Dispersionsfarbeimer, restentleert"): R.YELLOW_BAG,
+    (Category.LIGHTING, "Glühlampen"): R.RESIDUAL_WASTE_BIN,
+    (Category.LIGHTING, "Halogenlampen"): R.RESIDUAL_WASTE_BIN,
+}
+
+
+def allowed_routes(recognition: Recognition) -> frozenset[DisposalRoute] | None:
+    """The positive list for this item, or None if it is not hazardous (or a cooling device)."""
+    routes = ALLOWED_ROUTES.get(recognition.category)
+    if recognition.has_battery and recognition.category != Category.COOLING_HEATING_DEVICE:
+        battery = ALLOWED_ROUTES[Category.BATTERY] | ALLOWED_ROUTES[Category.ELECTRICAL_DEVICE]
+        routes = battery if routes is None else routes | battery
+    return routes
+
 
 # Which words in the city's disposal text name which route. Text without a known word yields no
 # route, and the proposal becomes a referral: unknown means ask, not guess.
@@ -49,7 +81,11 @@ _ROUTE_WORDS: list[tuple[str, DisposalRoute]] = [
     (r"sperrmüll", DisposalRoute.BULKY_WASTE_COLLECTION),
     (r"grünabfuhr", DisposalRoute.GREEN_WASTE_COLLECTION),
     (r"altkleider", DisposalRoute.USED_CLOTHING_COLLECTION),
-    (r"\bfachhandel|\bhandel\b|händler|hersteller", DisposalRoute.RETAILER),
+    # Battery collection points are by law in the shops that sell batteries.
+    (
+        r"\bfachhandel|\bhandel\b|händler|hersteller|batteriesammel|standorte für batterien",
+        DisposalRoute.RETAILER,
+    ),
     (
         r"entsorger|recyclingfirm|containerdienst|schrotthandel|datenvernichter",
         DisposalRoute.PRIVATE_DISPOSAL_COMPANY,
@@ -108,12 +144,25 @@ def check(
             rule="uncertain_recognition",
         )
 
+    if recognition.multiple_items:
+        return CheckResult(
+            status=Status.NEW_PHOTO,
+            reason="Auf dem Foto sind mehrere Gegenstände. Bitte nur einen pro Foto.",
+            rule="multiple_items",
+        )
+
     if proposal.action != Action.DISPOSE:
         verb = {Action.SELL: "Verkaufen", Action.DONATE: "Spenden"}[proposal.action]
-        return CheckResult(
-            status=Status.APPROVAL_POSSIBLE,
-            reason=f"{verb} ist ohne Entsorgungsregel möglich.",
-        )
+        if recognition.is_hazardous and recognition.condition == Condition.DAMAGED:
+            # A damaged battery or device can catch fire or leak: not for the next owner.
+            return _referral(
+                "Beschädigte Akkus, Elektrogeräte und Chemikalien nicht weitergeben.",
+                "no_reuse_of_damaged_hazardous",
+            )
+        reason = f"{verb} ist ohne Entsorgungsregel möglich."
+        if recognition.is_hazardous:
+            reason += " Vorher prüfen, ob es sicher funktioniert und nichts ausläuft."
+        return CheckResult(status=Status.APPROVAL_POSSIBLE, reason=reason)
 
     route = proposal.disposal_route
     if route is None:
@@ -122,20 +171,25 @@ def check(
     entry = _verified_entry(proposal.citation, guide)
 
     # Rule 1 before the citation rules, so the user learns the actual reason.
-    # Hazardous items and electrical devices never go into a household bin.
-    # Only exception: dried emulsion paint into the residual waste bin, per the city's entry.
+    # Hazardous items and electrical devices never go into a household bin, except where the
+    # city's own entry says so (HOUSEHOLD_BIN_EXCEPTIONS).
     if recognition.is_hazardous and route in HOUSEHOLD_BINS:
         exception = (
-            route == DisposalRoute.RESIDUAL_WASTE_BIN
-            and recognition.category == Category.PAINT_CHEMICAL
-            and not recognition.has_battery
+            not recognition.has_battery
             and entry is not None
-            and entry.waste_type == DRIED_EMULSION_PAINT
+            and HOUSEHOLD_BIN_EXCEPTIONS.get((recognition.category, entry.waste_type)) == route
         )
         if not exception:
             return _referral(
                 "Gefahrgut und Elektrogeräte gehören nie in den Hausmüll.",
                 "no_hazardous_in_household_bins",
+            )
+    else:
+        allowed = allowed_routes(recognition)
+        if allowed is not None and route not in allowed:
+            return _referral(
+                "Dieser Weg ist für Gefahrgut und Elektrogeräte nicht vorgesehen.",
+                "route_not_allowed_for_hazardous",
             )
 
     # Rule 3: no disposal proposal without a citation that really is in the waste guide.

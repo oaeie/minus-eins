@@ -20,7 +20,12 @@ export function Result({ analysis, busy = false, notice, onApprove, onDiscard, o
   // Screen readers start at the new content instead of wherever the tapped button was.
   useEffect(() => heading.current?.focus(), [analysis.id])
 
-  const title = check.status === 'new_photo' ? 'Nicht sicher erkannt' : recognition.item
+  const title =
+    check.status !== 'new_photo'
+      ? recognition.item
+      : check.rule === 'multiple_items'
+        ? 'Mehrere Gegenstände'
+        : 'Nicht sicher erkannt'
 
   return (
     <section className="card" aria-labelledby={headingId} aria-busy={busy}>

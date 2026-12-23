@@ -35,6 +35,7 @@ export type HasBattery = boolean;
  * via the `definition` "Confidence".
  */
 export type Confidence = "high" | "medium" | "low";
+export type MultipleItems = boolean;
 /**
  * The routes from the city's waste guide, condensed to fixed values.
  *
@@ -97,6 +98,7 @@ export interface Recognition {
   condition: Condition;
   has_battery: HasBattery;
   confidence: Confidence;
+  multiple_items?: MultipleItems;
 }
 /**
  * What the agent proposes. `check` verifies it before it is shown.

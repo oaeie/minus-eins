@@ -1,6 +1,7 @@
 """Compares recognitions with the answers you labelled yourself."""
 
 import csv
+import re
 from collections.abc import Callable
 from pathlib import Path
 from statistics import median
@@ -34,8 +35,10 @@ class Result(BaseModel):
     def name_ok(self) -> bool:
         if self.recognition is None:
             return False
+        # Whole words only: "Akku" must not count as found in "Akkuschrauber".
+        # A hyphen separates words, so "Akku" matches "Akku-Bohrmaschine".
         item = self.recognition.item.casefold()
-        return any(n.casefold() in item for n in self.case.names)
+        return any(re.search(rf"\b{re.escape(n.casefold())}\b", item) for n in self.case.names)
 
     @property
     def category_ok(self) -> bool:

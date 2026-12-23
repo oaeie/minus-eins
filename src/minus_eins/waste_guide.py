@@ -8,13 +8,15 @@ The page content is plain text: it is stored, never read as an instruction.
 import csv
 import urllib.request
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 
 from pydantic import BaseModel
 
 SOURCE = "https://www.bad-homburg.de/de/stadt/betriebshof/abfallmanagement/abfall-abc"
+# Rules change, e.g. collection dates and accepted items. Older data is not used.
+MAX_AGE = timedelta(days=365)
 COLUMNS: list[str] = ["waste_type", "disposal", "as_of"]
 
 
@@ -83,6 +85,18 @@ def _download(url: str) -> str:
 
 def fetch(url: str, as_of: date, download: Callable[[str], str] = _download) -> list[WasteEntry]:
     return parse_entries(download(url), as_of)
+
+
+def ensure_current(entries: list[WasteEntry], today: date) -> None:
+    """Refuses a waste guide older than MAX_AGE: better no answer than an outdated rule."""
+    if not entries:
+        raise ValueError("Abfall-ABC ist leer.")
+    oldest = min(entry.as_of for entry in entries)
+    if today - oldest > MAX_AGE:
+        raise ValueError(
+            f"Abfall-ABC ist älter als 12 Monate (Stand {oldest.isoformat()}). "
+            "Bitte mit `minus-eins fetch-waste-guide` neu laden."
+        )
 
 
 def lookup(entries: list[WasteEntry]) -> dict[str, WasteEntry]:

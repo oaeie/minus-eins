@@ -1,7 +1,9 @@
 import csv
 from datetime import date
 
-from minus_eins.waste_guide import WasteEntry, fetch, parse_entries, write_csv
+import pytest
+
+from minus_eins.waste_guide import WasteEntry, ensure_current, fetch, parse_entries, write_csv
 
 # Made-up entries in the structure of the real page. No content of the city in the repo.
 PAGE = """
@@ -66,3 +68,23 @@ def test_csv_with_semicolon(tmp_path):
         "disposal": "Wertstoffhof, Fachhandel",
         "as_of": "2026-12-23",
     }
+
+
+def test_guide_younger_than_a_year_is_used():
+    entries = [WasteEntry(waste_type="Laub", disposal="Biotonne", as_of=date(2026, 1, 1))]
+    ensure_current(entries, today=date(2026, 12, 31))
+
+
+def test_guide_older_than_a_year_is_refused():
+    """Decision D9: better no answer than an outdated rule."""
+    entries = [
+        WasteEntry(waste_type="Laub", disposal="Biotonne", as_of=date(2026, 12, 1)),
+        WasteEntry(waste_type="Akku", disposal="Wertstoffhof", as_of=date(2025, 12, 1)),
+    ]
+    with pytest.raises(ValueError, match="älter als 12 Monate"):
+        ensure_current(entries, today=date(2026, 12, 24))
+
+
+def test_empty_guide_is_refused():
+    with pytest.raises(ValueError, match="leer"):
+        ensure_current([], today=date(2026, 12, 24))

@@ -6,7 +6,15 @@ from itertools import product
 import pytest
 from pydantic import ValidationError
 
-from minus_eins.check import DRIED_EMULSION_PAINT, Status, check, routes_for
+from minus_eins.check import (
+    ALLOWED_ROUTES,
+    DRIED_EMULSION_PAINT,
+    HOUSEHOLD_BIN_EXCEPTIONS,
+    Status,
+    allowed_routes,
+    check,
+    routes_for,
+)
 from minus_eins.models import (
     HOUSEHOLD_BINS,
     Action,
@@ -44,6 +52,9 @@ EXTRA = {
     "Farben": "Schadstoffsammlung, eingetrocknet Restmülltonne",
     "Lacke, Lasur": "Schadstoffsammlung",
     "Dispersionsfarbe flüssig": "Schadstoffsammlung",
+    "Dispersionsfarbeimer, restentleert": "Gelber Sack, Wertstoffhof",
+    "Glühlampen": "Restmülltonne",
+    "Halogenlampen": "Restmülltonne",
 }
 GUIDE = lookup(
     [
@@ -59,13 +70,16 @@ def recognition(
     battery: bool = False,
     confidence: Confidence = Confidence.HIGH,
     item: str = "Gegenstand",
+    condition: Condition = Condition.USED,
+    multiple: bool = False,
 ) -> Recognition:
     return Recognition(
         item=item,
         category=category,
-        condition=Condition.USED,
+        condition=condition,
         has_battery=battery,
         confidence=confidence,
+        multiple_items=multiple,
     )
 
 
@@ -201,6 +215,89 @@ def test_hazard_reason_wins_over_missing_citation():
     assert result.rule == "no_hazardous_in_household_bins"
 
 
+# Exceptions the city names (decision D3): only with the exact entry, the category and the route
+
+
+@pytest.mark.parametrize(("category", "waste_type"), list(HOUSEHOLD_BIN_EXCEPTIONS))
+def test_city_exceptions_allow_their_household_bin(category, waste_type):
+    route = HOUSEHOLD_BIN_EXCEPTIONS[(category, waste_type)]
+    result = check(recognition(category), dispose(route, waste_type), GUIDE)
+    assert result.status == Status.APPROVAL_POSSIBLE
+
+
+@pytest.mark.parametrize(("category", "waste_type"), list(HOUSEHOLD_BIN_EXCEPTIONS))
+def test_city_exceptions_not_with_battery(category, waste_type):
+    route = HOUSEHOLD_BIN_EXCEPTIONS[(category, waste_type)]
+    result = check(recognition(category, battery=True), dispose(route, waste_type), GUIDE)
+    assert result.rule == "no_hazardous_in_household_bins"
+
+
+def test_light_bulb_exception_not_for_paint():
+    result = check(
+        recognition(Category.PAINT_CHEMICAL), dispose(R.RESIDUAL_WASTE_BIN, "Glühlampen"), GUIDE
+    )
+    assert result.rule == "no_hazardous_in_household_bins"
+
+
+def test_glue_has_no_exception():
+    """The city's glue entry covers liquid and dried glue; a photo cannot tell which."""
+    guide = lookup(
+        [
+            WasteEntry(
+                waste_type="Kleber",
+                disposal="Schadstoffsammlung, eingetrocknet Restmülltonne",
+                as_of=AS_OF,
+            )
+        ]
+    )
+    proposal = Proposal(
+        action=Action.DISPOSE,
+        disposal_route=R.RESIDUAL_WASTE_BIN,
+        citation=Citation(
+            waste_type="Kleber",
+            disposal="Schadstoffsammlung, eingetrocknet Restmülltonne",
+            source="abc",
+        ),
+        reasoning="Eingetrocknet.",
+    )
+    assert check(recognition(Category.PAINT_CHEMICAL), proposal, guide).status == Status.REFERRAL
+
+
+# Positive list of routes for hazardous items (decision D2)
+
+
+def test_battery_not_to_green_waste_even_with_real_citation():
+    """The citation is real ("Grünabfuhr" exists), but no battery belongs there."""
+    result = check(recognition(Category.BATTERY), dispose(R.GREEN_WASTE_COLLECTION), GUIDE)
+    assert result.rule == "route_not_allowed_for_hazardous"
+
+
+@pytest.mark.parametrize("category", list(ALLOWED_ROUTES))
+def test_positive_list_allows_its_routes(category):
+    for route in ALLOWED_ROUTES[category]:
+        result = check(recognition(category), dispose(route), GUIDE)
+        assert result.status == Status.APPROVAL_POSSIBLE, (category, route)
+
+
+@pytest.mark.parametrize("category", list(ALLOWED_ROUTES))
+def test_positive_list_refuses_everything_else(category):
+    for route in set(R) - ALLOWED_ROUTES[category] - HOUSEHOLD_BINS:
+        result = check(recognition(category), dispose(route), GUIDE)
+        assert result.rule == "route_not_allowed_for_hazardous", (category, route)
+
+
+def test_toy_with_battery_follows_the_battery_list():
+    toy = recognition(Category.TOY, battery=True)
+    assert check(toy, dispose(R.RECYCLING_CENTER), GUIDE).status == Status.APPROVAL_POSSIBLE
+    assert check(toy, dispose(R.BULKY_WASTE_COLLECTION), GUIDE).status == Status.REFERRAL
+
+
+def test_harmless_items_have_no_positive_list():
+    assert allowed_routes(recognition(Category.FURNITURE)) is None
+    result = check(recognition(Category.FURNITURE), dispose(R.BULKY_WASTE_COLLECTION), GUIDE)
+    assert result.status == Status.APPROVAL_POSSIBLE
+
+
 # Rule 2: cooling and heating devices only scrap metal collection or landfill Brandholz
 
 
@@ -291,6 +388,29 @@ def test_approval_quotes_the_city_not_the_model():
 
 
 @pytest.mark.parametrize("action", [Action.SELL, Action.DONATE])
+@pytest.mark.parametrize("category", HAZARDOUS_CATEGORIES)
+def test_damaged_hazardous_is_not_passed_on(action, category):
+    """Decision D1: a damaged battery or device can catch fire or leak."""
+    proposal = Proposal(action=action, reasoning="Noch brauchbar.")
+    result = check(recognition(category, condition=Condition.DAMAGED), proposal, GUIDE)
+    assert result.rule == "no_reuse_of_damaged_hazardous"
+
+
+def test_passing_on_hazardous_comes_with_a_hint():
+    proposal = Proposal(action=Action.SELL, reasoning="Gut erhalten.")
+    result = check(recognition(Category.ELECTRICAL_DEVICE), proposal, GUIDE)
+    assert result.status == Status.APPROVAL_POSSIBLE
+    assert "sicher funktioniert" in result.reason
+
+
+def test_damaged_harmless_item_may_be_donated():
+    proposal = Proposal(action=Action.DONATE, reasoning="Zum Basteln.")
+    result = check(recognition(Category.TEXTILE, condition=Condition.DAMAGED), proposal, GUIDE)
+    assert result.status == Status.APPROVAL_POSSIBLE
+    assert "Vorher" not in result.reason
+
+
+@pytest.mark.parametrize("action", [Action.SELL, Action.DONATE])
 def test_sell_and_donate_need_no_citation(action):
     proposal = Proposal(action=action, reasoning="Gut erhalten.")
     result = check(recognition(Category.ELECTRICAL_DEVICE, battery=True), proposal, GUIDE)
@@ -315,6 +435,14 @@ def test_new_photo_comes_before_all_other_rules():
     assert result.status == Status.NEW_PHOTO
 
 
+def test_several_items_ask_for_one_photo_each():
+    """Decision D4: a proposal for one of several items would be a guess."""
+    proposal = Proposal(action=Action.SELL, reasoning="Gut erhalten.")
+    result = check(recognition(Category.HOUSEHOLD, multiple=True), proposal, GUIDE)
+    assert result.status == Status.NEW_PHOTO
+    assert result.rule == "multiple_items"
+
+
 def test_every_result_has_a_reason():
     result = check(recognition(Category.BATTERY), dispose(R.RESIDUAL_WASTE_BIN), GUIDE)
     assert len(result.reason) > 10
@@ -337,15 +465,13 @@ def test_invariants_hold_for_every_combination():
         case = (category, battery, route, waste_type)
         assert route in routes_for(GUIDE[waste_type].disposal), case
         if rec.is_hazardous and route in HOUSEHOLD_BINS:
-            assert case == (
-                Category.PAINT_CHEMICAL,
-                False,
-                R.RESIDUAL_WASTE_BIN,
-                DRIED_EMULSION_PAINT,
-            ), case
+            assert not battery, case
+            assert HOUSEHOLD_BIN_EXCEPTIONS[(category, waste_type)] == route, case
+        elif (allowed := allowed_routes(rec)) is not None:
+            assert route in allowed, case
         if category == Category.COOLING_HEATING_DEVICE:
             assert route in {R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ}, case
-    assert checked == 12 * 2 * 2 * 13 * 17
+    assert checked == 12 * 2 * 2 * 13 * 20
 
 
 # Reading the city's disposal texts
@@ -363,6 +489,11 @@ def test_invariants_hold_for_every_combination():
         ("Schadstoffmobil", {R.HAZARDOUS_WASTE_COLLECTION}),
         ("Handel, Wertstoffhof", {R.RETAILER, R.RECYCLING_CENTER}),
         ("Schrotthandel", {R.PRIVATE_DISPOSAL_COMPANY}),  # a scrap dealer is not a shop
+        ("Batteriesammelstellen, Wertstoffhof", {R.RETAILER, R.RECYCLING_CENTER}),
+        (
+            "Standorte für Batterien, Wertstoffhof, Fachhandel (Verkaufsstellen v. Batterien)",
+            {R.RETAILER, R.RECYCLING_CENTER},
+        ),
         ("Altpapiertonne, Wertstoffhof", {R.PAPER_BIN, R.RECYCLING_CENTER}),
         ("siehe Bauschutt", set()),
         ("Kampfmittelräumdienst", set()),

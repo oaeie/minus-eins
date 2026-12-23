@@ -244,6 +244,11 @@
         },
         "confidence": {
           "$ref": "#/$defs/Confidence"
+        },
+        "multiple_items": {
+          "default": false,
+          "title": "Multiple Items",
+          "type": "boolean"
         }
       },
       "required": [

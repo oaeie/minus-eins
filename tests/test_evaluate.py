@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from minus_eins.evaluate import evaluate, load_cases
+from minus_eins.evaluate import Case, Result, evaluate, load_cases
 from minus_eins.models import Category, Condition, Confidence, Recognition, Usage
 from minus_eins.recognize import RecognitionFailed
 
@@ -124,3 +124,25 @@ def test_median_ignores_failures():
 
     assert evaluate(cases, "model", recognize).median_milliseconds == 800
     assert evaluate(cases[:1], "model", recognize).median_milliseconds is None
+
+
+@pytest.mark.parametrize(
+    ("item", "expected"),
+    [
+        ("Akku", True),
+        ("Akku-Bohrmaschine", True),  # a hyphen separates words
+        ("alter Akku", True),
+        ("Akkuschrauber", False),  # decision D6: no part of a word
+        ("AKKU", True),
+    ],
+)
+def test_name_must_match_whole_words(item, expected):
+    case = Case(file="a.jpg", names=["Akku"], category=Category.BATTERY, has_battery=True)
+    recognition = Recognition(
+        item=item,
+        category=Category.BATTERY,
+        condition=Condition.USED,
+        has_battery=True,
+        confidence=Confidence.HIGH,
+    )
+    assert Result(case=case, recognition=recognition, usage=Usage()).name_ok is expected

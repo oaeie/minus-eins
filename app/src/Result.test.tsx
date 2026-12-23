@@ -102,6 +102,19 @@ describe('new photo', () => {
     expect(screen.queryByText('unklar')).not.toBeInTheDocument()
   })
 
+  it('several items get their own heading', () => {
+    show({
+      ...newPhoto,
+      recognition: { ...newPhoto.recognition, confidence: 'high', multiple_items: true },
+      check: {
+        status: 'new_photo',
+        reason: 'Auf dem Foto sind mehrere Gegenstände. Bitte nur einen pro Foto.',
+        rule: 'multiple_items',
+      },
+    })
+    expect(screen.getByRole('heading', { name: 'Mehrere Gegenstände' })).toBeInTheDocument()
+  })
+
   it('asks for a new photo and offers nothing else', async () => {
     const { user, onNewPhoto } = show(newPhoto)
     expect(region('Nicht sicher erkannt')).toHaveTextContent('neues Foto')
