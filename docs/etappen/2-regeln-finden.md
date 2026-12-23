@@ -3,8 +3,7 @@
 **Fertig, wenn:** die richtige Regel in 18 von 20 Fällen unter den ersten 5 Treffern ist.
 **Themen:** Embeddings, Chunking, Vektorspeicher, Knowledge Bases, Metadaten.
 
-- [ ] Erlaubnis der Abfallberatung zum Speichern einholen
-- [ ] Abfall-ABC einmal laden und als `daten/abfall-abc.csv` ablegen (Abfallart, Entsorgungsweg, Stand). `daten/` bleibt aus Git heraus, bis die Stadt der Veröffentlichung zustimmt
+- [x] Abfall-ABC einmal laden und als `daten/abfall-abc.csv` ablegen (Abfallart, Entsorgungsweg, Stand). `daten/` bleibt aus Git heraus
 - [ ] 20 Suchfälle als Testset anlegen
 - [ ] Je Eintrag ein kleines Dokument erzeugen, damit nichts vermischt wird
 - [ ] Pulumi-Projekt anlegen: S3-Bucket, S3 Vectors, Knowledge Base, IAM-Rolle
