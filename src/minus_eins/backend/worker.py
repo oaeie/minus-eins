@@ -8,21 +8,21 @@ destination (`failure.py`).
 
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError
 
+from minus_eins.agent.session import Outcome
 from minus_eins.api import Analysis, ApiError
 from minus_eins.aws_errors import BUSY_ERRORS
 from minus_eins.backend import telemetry
 from minus_eins.backend.jobs import Conflict, Job, JobStore
 from minus_eins.backend.photos import PhotoBucket, PhotoMissing, is_id
-from minus_eins.check import check
+from minus_eins.check import CheckResult, Status, check
 from minus_eins.image import PhotoUnreadable, prepare_photo
-from minus_eins.models import Proposal, Recognition, Usage
+from minus_eins.models import Recognition, Usage
 from minus_eins.recognize import RecognitionFailed
-from minus_eins.rules import RuleHit
 from minus_eins.waste_guide import WasteEntry
 
 
@@ -31,14 +31,10 @@ class Recognizer(Protocol):
     def description(self, text: str) -> tuple[Recognition, Usage]: ...
 
 
-@dataclass
-class Proposed:
-    proposal: Proposal
-    hits: list[RuleHit] = field(default_factory=list)  # what search returned to the agent
-    usage: Usage = field(default_factory=Usage)
-
-
+# What the agent returns: proposal, the hits search gave it, tokens, maybe one question.
+Proposed = Outcome
 Proposer = Callable[[Recognition], Proposed]
+ASKED = "Rückfrage: {question} Bitte ein neues Foto oder eine kurze Beschreibung."
 
 
 class GuideOutdated(Exception):
@@ -123,12 +119,20 @@ def _analyze(worker: Worker, job: Job, usage: Usage) -> Analysis:
     _add(usage, used)
     proposed = worker.propose(recognition)
     _add(usage, proposed.usage)
-    result = check(
-        recognition,
-        proposed.proposal,
-        guide,
-        retrieved=[hit.waste_type for hit in proposed.hits],
-    )
+    if proposed.stopped == "question" and proposed.question:
+        # Not approvable, and the app offers a new photo or a description right there.
+        result = CheckResult(
+            status=Status.NEW_PHOTO,
+            reason=ASKED.format(question=proposed.question),
+            rule="agent_question",
+        )
+    else:
+        result = check(
+            recognition,
+            proposed.proposal,
+            guide,
+            retrieved=[hit.waste_type for hit in proposed.hits],
+        )
     return Analysis(id=job.id, recognition=recognition, proposal=proposed.proposal, check=result)
 
 

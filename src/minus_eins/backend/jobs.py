@@ -211,4 +211,3 @@ class DynamoJobStore:
                 ":done": {"S": AnalysisStatus.DONE.value},
             },
         )
-

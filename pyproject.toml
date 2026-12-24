@@ -9,6 +9,7 @@ dependencies = [
     "pillow-heif>=1.0",
     "pydantic>=2.10",
     "python-dotenv>=1.0",
+    "strands-agents>=1.70.0",
 ]
 
 [project.scripts]
