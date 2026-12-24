@@ -52,7 +52,6 @@ testpaths = ["tests"]
 # pulumi-aws warns about its own deprecated resources on import; ours are not among them.
 filterwarnings = [
     "ignore::DeprecationWarning:pulumi_aws.*",
-    "ignore:There is no current event loop:DeprecationWarning",
 ]
 
 [tool.pyright]

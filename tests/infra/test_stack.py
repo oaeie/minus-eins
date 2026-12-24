@@ -1,7 +1,9 @@
 """The Pulumi program with mocks: which resources it would create, without AWS."""
 
+import asyncio
 import json
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +54,10 @@ class Mocks(pulumi.runtime.Mocks):
 
 
 @pytest.fixture(scope="module")
-def stack_resources(tmp_path_factory) -> list[tuple[str, str, dict[str, Any]]]:
+def stack_resources(tmp_path_factory) -> Iterator[list[tuple[str, str, dict[str, Any]]]]:
+    # Pulumi asks asyncio for the current loop; from Python 3.14 on there is none by default.
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
     mocks = Mocks()
     pulumi.runtime.set_mocks(mocks, project="minus-eins", stack="test", preview=False)
     import stack
@@ -71,7 +76,9 @@ def stack_resources(tmp_path_factory) -> list[tuple[str, str, dict[str, Any]]]:
         return pulumi.Output.all(*outputs.values())
 
     run()
-    return mocks.resources
+    yield mocks.resources
+    asyncio.set_event_loop(None)
+    loop.close()
 
 
 def of_type(resources, typ: str) -> list[tuple[str, dict[str, Any]]]:
