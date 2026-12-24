@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 
 from minus_eins import documents, rules, search_eval, waste_guide
 from minus_eins.api import write_schema
+from minus_eins.aws_errors import BUSY_ERRORS
 from minus_eins.evaluate import Report, evaluate, load_cases
 from minus_eins.image import PhotoUnreadable, prepare_photo
 from minus_eins.recognize import PROMPT_VERSION, RecognitionFailed, recognize
@@ -28,15 +29,7 @@ DATA = Path("data")
 # Errors that concern one photo or a busy moment: recorded per case, the run goes on.
 # Everything else ends the run, because every case would fail the same way: no rights, no
 # credentials, or a ValidationException (wrong model ID, rejected schema).
-PER_CASE_ERRORS = frozenset(
-    {
-        "ThrottlingException",
-        "ModelTimeoutException",
-        "ModelErrorException",
-        "ServiceUnavailableException",
-        "InternalServerException",
-    }
-)
+PER_CASE_ERRORS = BUSY_ERRORS
 APP_SCHEMA = Path("app/src/api/schema.json")
 
 

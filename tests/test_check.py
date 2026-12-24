@@ -813,3 +813,60 @@ def test_every_real_disposal_text_has_a_route_or_is_a_known_referral():
         texts = {row["disposal"] for row in csv.DictReader(file, delimiter=";")}
     missing = sorted(t for t in texts if not routes_for(t) and t not in NO_ROUTE_OK)
     assert missing == []
+
+
+# --- Stage 3: the citation must be among the hits search returned (decision 2026-12-24) ----
+
+
+def test_citation_among_the_hits_passes():
+    result = check(
+        recognition(Category.FURNITURE),
+        dispose(R.BULKY_WASTE_COLLECTION),
+        GUIDE,
+        retrieved=["Eintrag bulky_waste_collection", "Eintrag organic_bin"],
+    )
+    assert result.status == Status.APPROVAL_POSSIBLE
+
+
+def test_real_citation_that_search_did_not_return_is_referred_also_for_harmless_items():
+    """The model may know the guide from training; only what search found counts."""
+    result = check(
+        recognition(Category.FURNITURE),
+        dispose(R.BULKY_WASTE_COLLECTION),
+        GUIDE,
+        retrieved=["Eintrag organic_bin"],
+    )
+    assert (result.status, result.rule) == (Status.REFERRAL, "citation_not_retrieved")
+
+
+def test_hits_compare_like_citations_case_and_dashes():
+    result = check(
+        recognition(Category.FURNITURE),
+        dispose(R.BULKY_WASTE_COLLECTION),
+        GUIDE,
+        retrieved=["EINTRAG  BULKY_WASTE_COLLECTION"],
+    )
+    assert result.status == Status.APPROVAL_POSSIBLE
+
+
+def test_no_hits_at_all_means_referral():
+    result = check(
+        recognition(Category.FURNITURE), dispose(R.BULKY_WASTE_COLLECTION), GUIDE, retrieved=[]
+    )
+    assert result.rule == "citation_not_retrieved"
+
+
+def test_hazard_rules_still_come_first_with_hits():
+    result = check(
+        recognition(Category.BATTERY),
+        dispose(R.RESIDUAL_WASTE_BIN),
+        GUIDE,
+        retrieved=["Eintrag residual_waste_bin"],
+    )
+    assert result.rule == "no_hazardous_in_household_bins"
+
+
+def test_selling_needs_no_hit():
+    sell = Proposal(action=Action.SELL, reasoning="Gut erhalten.")
+    result = check(recognition(Category.FURNITURE), sell, GUIDE, retrieved=[])
+    assert result.status == Status.APPROVAL_POSSIBLE

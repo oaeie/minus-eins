@@ -14,7 +14,7 @@ The reasons are shown to the user and therefore stay in German.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -221,9 +221,16 @@ def _verified_entry(
 
 
 def check(
-    recognition: Recognition, proposal: Proposal, guide: Mapping[str, WasteEntry]
+    recognition: Recognition,
+    proposal: Proposal,
+    guide: Mapping[str, WasteEntry],
+    retrieved: Collection[str] | None = None,
 ) -> CheckResult:
-    """`guide` is the waste guide by waste type (`waste_guide.lookup`), the only trusted source."""
+    """`guide` is the waste guide by waste type (`waste_guide.lookup`), the only trusted source.
+
+    `retrieved` are the waste types search returned to the agent (stage 3). Given, a citation
+    must be one of them: a real entry the model knows from elsewhere is still not evidence.
+    """
     # Rule 4 first: no other rule can rely on an uncertain recognition.
     if recognition.confidence == Confidence.LOW:
         return CheckResult(
@@ -302,6 +309,13 @@ def check(
         return _referral(
             "Die genannte Regel steht so nicht im Abfall-ABC.",
             "citation_not_in_waste_guide",
+        )
+    if retrieved is not None and _normalize(entry.waste_type) not in {
+        _normalize(t) for t in retrieved
+    }:
+        return _referral(
+            "Die genannte Regel war nicht unter den Suchtreffern.",
+            "citation_not_retrieved",
         )
     if route not in routes_for(entry.disposal):
         return _referral(
