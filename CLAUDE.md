@@ -15,7 +15,7 @@ Demo-App für Amazon Bedrock (Bilderkennung, RAG, Agent, Guardrails) am Beispiel
 - `uv run minus-eins evaluate`: ganzes Testset, ruft Bedrock einmal pro Foto auf
 - `uv run minus-eins evaluate-search`: Suchfälle gegen die Knowledge Base, ruft Bedrock auf
 - `uv run minus-eins release-brake`: Kostenbremse lösen, ruft AWS auf
-- `infra/build-lambda.sh`, dann `pulumi preview`: Lambda-Paket bauen, Änderungen an AWS ansehen (`pulumi up` kostet Geld)
+- `infra/build-lambda.sh`, dann in `infra/`: `npx cdk diff`: Lambda-Paket bauen, Änderungen an AWS ansehen (`npx cdk deploy` kostet Geld)
 
 ## Regeln
 
@@ -26,7 +26,7 @@ Demo-App für Amazon Bedrock (Bilderkennung, RAG, Agent, Guardrails) am Beispiel
 - Modell-ID, Region und Preise kommen aus `.env`, nie aus dem Code.
 - Nach jeder Änderung an Prompt, Schema oder Modell: `evaluate` laufen lassen (Skill `/messen`) und vorher/nachher vergleichen.
 - Testfälle nie anpassen, damit ein Ergebnis besser aussieht.
-- AWS-Ressourcen nur über Pulumi anlegen, ab Etappe 2. Vorher sagen, was sie im Leerlauf kosten.
+- AWS-Ressourcen nur über CDK (Python, `infra/stack.py`) anlegen, ab Etappe 2. Vorher sagen, was sie im Leerlauf kosten.
 - AWS-Fakten (Modellfunktionen, Regionen, Preise, Limits) über den MCP-Server `aws-knowledge` prüfen, nicht aus dem Gedächtnis.
 
 ## Dieses Repo ist öffentlich

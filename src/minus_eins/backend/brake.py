@@ -54,7 +54,7 @@ def release(lambda_client: Any, budgets_client: Any, alarms_client: Any, account
     if reserved == 0:
         lambda_client.delete_function_concurrency(FunctionName=ANALYSIS_FUNCTION)
         done.say("Analyse: Bremse gelöst (Reserved Concurrency entfernt).")
-        done.say("War eine Reservierung konfiguriert: `pulumi up` setzt sie wieder.")
+        done.say("War eine Reservierung konfiguriert: `npx cdk deploy` setzt sie wieder.")
     elif reserved is None:
         done.say("Analyse: war nicht gebremst.")
     else:

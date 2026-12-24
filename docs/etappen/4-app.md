@@ -19,26 +19,29 @@
 - [ ] CloudWatch: Kosten, Antwortzeit und Fehler pro Gegenstand. Log-Retention 14 Tage, keine Fotos und keine Modellantworten im Log, Model Invocation Logging aus
 - [ ] Daten bleiben in der EU: nur `eu.*`-Profile, kein `global.*`; Strands bekommt `region_name` aus `.env`
 - [ ] Kostenbremse (entschieden): Budget Action und CloudWatch-Alarm setzen die Reserved Concurrency der Analyse-Lambda auf 0. Vorher Kosten im Leerlauf nennen
-- [ ] Alles mit Pulumi auf- und abbaubar, Kontonummern und Domains nur in der Stack-Konfiguration (nicht in Git)
+- [ ] Alles mit CDK auf- und abbaubar, Kontonummern und Domains nur in `.env` (nicht in Git)
 
 **Entscheiden und abnehmen**
 
 - [ ] IAM-Policy der Lambda abnehmen: Wofür braucht sie jedes einzelne Recht?
 - [x] Wie soll sich „Weg“ anfühlen? Sichtbares „Weg damit!“ mit Häkchen, der Zähler springt (ruhig bei reduzierter Bewegung)
 
-**Ohne AWS vorbereitet:** Lambdas in `backend/`, Pulumi-Programm in `infra/stack.py`, Paket mit `infra/build-lambda.sh`. Noch nicht gebaut: Anmeldung der App bei Cognito (ohne Token antwortet die API mit 401), `connect-src` der Meta-CSP der App für den S3-Upload, Zähler der Gegenstände im Backend.
+**Ohne AWS vorbereitet:** Lambdas in `backend/`, CDK-Stack in `infra/stack.py`, Paket mit `infra/build-lambda.sh`. Noch nicht gebaut: Anmeldung der App bei Cognito (ohne Token antwortet die API mit 401), `connect-src` der Meta-CSP der App für den S3-Upload, Zähler der Gegenstände im Backend.
 
 **Deploy (kostet Geld, erst nach Freigabe):**
 
 1. `uv run minus-eins fetch-waste-guide` und `uv run minus-eins documents`
 2. `data/collection-points.csv` aus den Seiten der Stadt füllen, Spalten `name;route;address;opening_hours;as_of`
 3. `infra/build-lambda.sh`
-4. `pulumi stack init dev`, dann `pulumi config set aws:region eu-central-1` und `pulumi config set minus-eins:modelId eu.amazon.nova-2-lite-v1:0`
-5. **Pflicht:** E-Mail für die Alarme: `pulumi config set --secret minus-eins:alertEmail <ADRESSE>`. Ohne sie bricht `pulumi up` ab. Nach dem Deploy die Bestätigungsmail von AWS Notifications anklicken, sonst kommt nichts an.
-6. `pulumi preview`, danach `pulumi up`
-7. Dokumente nach `documents_bucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `knowledge_base_id` und `data_source_id` aus `pulumi stack output`
-8. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
+4. In `.env`: `AWS_REGION`, `MODEL_ID` und **Pflicht** `ALERT_EMAIL` für die Alarme. Ohne Mail bricht `cdk` ab.
+5. Einmal pro Konto und Region, in `infra/`: `npm ci`, dann `npx cdk bootstrap`. Legt den Stack `CDKToolkit` an (S3-Bucket für das Lambda-Paket, IAM-Rollen für den Deploy), im Leerlauf fast 0 $.
+6. `npx cdk diff`, danach `npx cdk deploy`. Bei neuen IAM-Rechten fragt CDK nach (`requireApproval: broadening`). Schlägt etwas fehl, rollt CloudFormation selbst zurück.
+7. Die Bestätigungsmail von AWS Notifications anklicken, sonst kommen keine Alarme an.
+8. Dokumente nach `DocumentsBucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `KnowledgeBaseId` und `DataSourceId` aus den Outputs von `cdk deploy`
+9. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
 
-**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Das Budget sperrt in Stufen (100, 200, 300 %, einstellbar mit `minus-eins:brakeSteps`). Der Befehl hebt nur die ausgelösten Stufen auf und nennt die nächste. Eine aufgehobene Stufe greift im selben Monat nicht noch einmal. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst.
+**Abbauen:** `npx cdk destroy`. Volle Buckets bleiben dabei stehen (keine Hilfs-Lambda zum Leeren), also vorher leeren: `aws s3 rm s3://<BUCKET> --recursive`.
+
+**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Das Budget sperrt in Stufen (100, 200, 300 %, einstellbar mit `BRAKE_STEPS` in `.env`). Der Befehl hebt nur die ausgelösten Stufen auf und nennt die nächste. Eine aufgehobene Stufe greift im selben Monat nicht noch einmal. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst.
 
 **Offene Frage:** Was passiert, wenn Bedrock gerade drosselt?

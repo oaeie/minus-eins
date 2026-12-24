@@ -1,7 +1,7 @@
 """Every time and size limit of the backend in one place, so their order can be tested.
 
 Order of the waits: one Bedrock call < analysis Lambda < the app's wait. The API Lambda answers
-far below the 29 s after which API Gateway ends a request. Pulumi reads these values too.
+far below the 29 s after which API Gateway ends a request. The CDK stack reads these values too.
 """
 
 from datetime import timedelta

@@ -4,7 +4,6 @@
 *.local.*
 *.pem
 *.key
-Pulumi.*.yaml
 .claude/skills/privat-*/
 
 # Own photos, test cases and third-party texts
@@ -27,9 +26,11 @@ daten/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
-.pulumi/
 node_modules/
 .DS_Store
 
 # Lambda package (infra/build-lambda.sh)
 build/
+
+# CDK command line (infra/package.json)
+infra/node_modules/

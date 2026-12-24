@@ -23,7 +23,9 @@
       "Bash(uv run minus-eins recognize *)",
       "Bash(uv run minus-eins evaluate*)",
       "Bash(aws *)",
-      "Bash(pulumi *)"
+      "Bash(npx cdk *)",
+      "Bash(cdk *)",
+      "Bash(uv run minus-eins release-brake*)"
     ],
     "deny": [
       "Read(.env)",

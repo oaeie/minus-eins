@@ -18,7 +18,7 @@ flowchart LR
 
 Nur Schritt 2 ist ein Agent. Erkennen und Prüfen laufen immer gleich ab, damit das Ergebnis testbar bleibt.
 
-Betrieb ab Etappe 4: React über CloudFront und S3, Cognito, API Gateway, Lambda. Region Frankfurt, alles per Pulumi.
+Betrieb ab Etappe 4: React über CloudFront und S3, Cognito, API Gateway, Lambda. Region Frankfurt, alles per CDK in Python.
 
 ## Feste Regeln (Schritt 3)
 
