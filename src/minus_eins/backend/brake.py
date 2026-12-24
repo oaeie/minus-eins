@@ -5,6 +5,9 @@ read: only AWS Budgets and CloudWatch may publish to the topic (topic policy), s
 means "stop". A second lock needs no code of ours: at 100 % the budget itself attaches a
 policy that denies Bedrock to the analysis role.
 
+The budget has steps (default 100, 200 and 300 %). A step that was reversed stays off for the
+rest of the month; the next step still waits. So a release lets through one step, not more.
+
 Releasing is a deliberate step by a person: `minus-eins release-brake`. Nothing releases the
 concurrency by itself. The Bedrock deny is detached by AWS Budgets at the start of the next
 month at the latest.
@@ -31,6 +34,14 @@ class Release:
 
     def say(self, line: str) -> None:
         self.lines.append(line)
+
+
+def _threshold(action: dict[str, Any]) -> float:
+    return float(action.get("ActionThreshold", {}).get("ActionThresholdValue", 0))
+
+
+def _steps(actions: list[dict[str, Any]]) -> str:
+    return ", ".join(f"{_threshold(a):g} %" for a in sorted(actions, key=_threshold))
 
 
 def release(lambda_client: Any, budgets_client: Any, alarms_client: Any, account: str) -> Release:
@@ -62,13 +73,18 @@ def release(lambda_client: Any, budgets_client: Any, alarms_client: Any, account
             ExecutionType="REVERSE_BUDGET_ACTION",
         )
     if applied:
-        done.say("Budget: Bedrock-Sperre aufgehoben.")
-        done.say(
-            "Achtung: Das Budget greift in diesem Monat nicht noch einmal. Bis zum Monatsende "
-            "schützen nur die Alarme. Budget erhöht? Dann in der Konsole „Reset“ wählen."
-        )
+        done.say(f"Budget: Bedrock-Sperre aufgehoben ({_steps(applied)}).")
     else:
         done.say("Budget: keine Sperre aktiv.")
+    # A reversed step stays off for the rest of the month; the next one still waits.
+    waiting = [a for a in actions if a["Status"] == "STANDBY"]
+    if waiting:
+        done.say(f"Nächste Sperre bei {_steps([min(waiting, key=_threshold)])} des Budgets.")
+    else:
+        done.say(
+            "Achtung: Keine Budget-Stufe mehr scharf. Bis zum Monatsende schützen nur die "
+            "Alarme. Budget erhöht? Dann in der Konsole „Reset“ wählen."
+        )
 
     # 3. Alarms act only on the change to ALARM. One still in ALARM would never brake again.
     states = alarms_client.describe_alarms(AlarmNames=list(ALARMS))["MetricAlarms"]

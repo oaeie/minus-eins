@@ -39,6 +39,6 @@
 7. Dokumente nach `documents_bucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `knowledge_base_id` und `data_source_id` aus `pulumi stack output`
 8. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
 
-**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst.
+**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Das Budget sperrt in Stufen (100, 200, 300 %, einstellbar mit `minus-eins:brakeSteps`). Der Befehl hebt nur die ausgelösten Stufen auf und nennt die nächste. Eine aufgehobene Stufe greift im selben Monat nicht noch einmal. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst.
 
 **Offene Frage:** Was passiert, wenn Bedrock gerade drosselt?

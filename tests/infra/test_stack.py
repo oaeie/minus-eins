@@ -459,5 +459,31 @@ def test_alarms_and_budget_pull_the_brake(stack_resources):
     assert (tokens["namespace"], tokens["dimensions"]) == ("MinusEins", {"Function": "analysis"})
     budget = one(stack_resources, "aws:budgets/budget:Budget", "monthly")
     assert budget["name"] != "minus-eins"  # the budget of stage 1 stays untouched
-    action = one(stack_resources, "aws:budgets/budgetAction:BudgetAction", "deny-bedrock-at-limit")
+    action = one(stack_resources, "aws:budgets/budgetAction:BudgetAction", "deny-bedrock-at-100")
     assert action["actionType"] == "APPLY_IAM_POLICY"
+
+
+def test_budget_denies_bedrock_in_steps(stack_resources):
+    """After a release the next step still waits: one release frees one step, not the month."""
+    actions = of_type(stack_resources, "aws:budgets/budgetAction:BudgetAction")
+    steps = sorted(a["actionThreshold"]["actionThresholdValue"] for _, a in actions)
+    assert steps == [100, 200, 300]
+    for _, action in actions:
+        assert action["approvalModel"] == "AUTOMATIC"
+        assert action["notificationType"] == "ACTUAL"
+        assert action["definition"]["iamActionDefinition"]["policyArn"].endswith("/deny-bedrock")
+    budget = one(stack_resources, "aws:budgets/budget:Budget", "monthly")
+    assert sorted(n["threshold"] for n in budget["notifications"]) == [100, 200, 300]
+
+
+@pytest.mark.parametrize(
+    "steps", [(), (200, 100), (100, 100), (0, 100), tuple(range(100, 1200, 100))]
+)
+def test_brake_steps_must_make_sense(steps):
+    import stack
+
+    settings = stack.Settings(
+        region="eu-central-1", model_id="eu.x", lambda_package=".", brake_steps=steps
+    )
+    with pytest.raises(ValueError, match="Bremsstufen"):
+        settings.check()

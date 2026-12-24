@@ -23,8 +23,19 @@ class Lambda:
 
 
 class Budgets:
-    def __init__(self, *statuses: str) -> None:
-        self.actions = [{"ActionId": f"a{i}", "Status": s} for i, s in enumerate(statuses)]
+    def __init__(self, *statuses: str, steps: tuple[int, ...] = (100, 200, 300)) -> None:
+        """One status per step, lowest step first."""
+        self.actions = [
+            {
+                "ActionId": f"a{step}",
+                "Status": status,
+                "ActionThreshold": {
+                    "ActionThresholdValue": float(step),
+                    "ActionThresholdType": "PERCENTAGE",
+                },
+            }
+            for step, status in zip(steps, statuses, strict=False)
+        ]
         self.executed: list[dict[str, str]] = []
 
     def describe_budget_actions_for_budget(self, **kwargs: str) -> dict[str, Any]:
@@ -60,7 +71,7 @@ def run(lam: Lambda, budgets: Budgets, alarms: Alarms) -> list[str]:
 
 
 def test_braked_everything_is_released_and_rearmed():
-    lam, budgets = Lambda(0), Budgets("EXECUTION_SUCCESS")
+    lam, budgets = Lambda(0), Budgets("EXECUTION_SUCCESS", "STANDBY", "STANDBY")
     alarms = Alarms(**{TOKENS: "ALARM", ANALYSES: "OK"})
     lines = run(lam, budgets, alarms)
     assert lam.deleted == [brake.ANALYSIS_FUNCTION]
@@ -68,12 +79,13 @@ def test_braked_everything_is_released_and_rearmed():
         {
             "AccountId": ACCOUNT,
             "BudgetName": brake.BRAKE_BUDGET,
-            "ActionId": "a0",
+            "ActionId": "a100",
             "ExecutionType": "REVERSE_BUDGET_ACTION",
         }
     ]
     assert alarms.set == [(TOKENS, "OK")]  # only the one in ALARM
-    assert any("in diesem Monat nicht noch einmal" in line for line in lines)
+    assert "Budget: Bedrock-Sperre aufgehoben (100 %)." in lines
+    assert "Nächste Sperre bei 200 % des Budgets." in lines
 
 
 def test_nothing_braked_nothing_changes():
@@ -101,3 +113,25 @@ def test_only_an_applied_budget_action_is_reversed(status):
 def test_missing_alarms_are_reported():
     lines = run(Lambda(None), Budgets(), Alarms(**{TOKENS: "OK"}))
     assert f"Alarme nicht gefunden: {ANALYSES}. Stack aktuell?" in lines
+
+
+def test_spend_past_two_steps_releases_both_and_names_the_third():
+    budgets = Budgets("EXECUTION_SUCCESS", "EXECUTION_SUCCESS", "STANDBY")
+    lines = run(Lambda(0), budgets, Alarms(**{TOKENS: "OK", ANALYSES: "OK"}))
+    assert [e["ActionId"] for e in budgets.executed] == ["a100", "a200"]
+    assert "Budget: Bedrock-Sperre aufgehoben (100 %, 200 %)." in lines
+    assert "Nächste Sperre bei 300 % des Budgets." in lines
+
+
+def test_a_step_reversed_earlier_this_month_is_not_waiting():
+    """REVERSE_SUCCESS stays off until the month ends; the next waiting step counts."""
+    budgets = Budgets("REVERSE_SUCCESS", "EXECUTION_SUCCESS", "STANDBY")
+    lines = run(Lambda(0), budgets, Alarms(**{TOKENS: "OK", ANALYSES: "OK"}))
+    assert [e["ActionId"] for e in budgets.executed] == ["a200"]
+    assert "Nächste Sperre bei 300 % des Budgets." in lines
+
+
+def test_last_step_released_warns_that_only_the_alarms_remain():
+    budgets = Budgets("REVERSE_SUCCESS", "REVERSE_SUCCESS", "EXECUTION_SUCCESS")
+    lines = run(Lambda(0), budgets, Alarms(**{TOKENS: "OK", ANALYSES: "OK"}))
+    assert any(line.startswith("Achtung: Keine Budget-Stufe mehr scharf") for line in lines)

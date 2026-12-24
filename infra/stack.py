@@ -28,6 +28,7 @@ RUNTIME = "python3.14"
 ARCHITECTURE = "arm64"  # Graviton: cheaper per millisecond than x86
 LOG_RETENTION_DAYS = 14
 NAMESPACE = "MinusEins"
+MAX_ACTIONS_PER_BUDGET = 10  # AWS Budgets quota
 
 
 @dataclass
@@ -37,6 +38,9 @@ class Settings:
     lambda_package: str  # folder built by infra/build-lambda.sh
     app_folder: str | None = None  # app/dist, uploaded by the deploy step, not by Pulumi
     monthly_budget_usd: float = 10.0
+    # Percent of the budget at which Bedrock is denied. A reversed step stays off for the rest
+    # of the month, so the next step limits what a release lets through.
+    brake_steps: tuple[int, ...] = (100, 200, 300)
     # Required by __main__.py (stack configuration, as a secret); optional only for tests.
     alert_email: pulumi.Input[str] | None = None
     # Reserved concurrency needs 100 unreserved units left in the account; new accounts often
@@ -55,6 +59,11 @@ class Settings:
             raise ValueError(f"Nur EU-Regionen, nicht {self.region}")
         if not self.model_id.startswith("eu."):
             raise ValueError(f"Nur EU-Inferenzprofile, nicht {self.model_id}")
+        steps = self.brake_steps
+        if not steps or list(steps) != sorted(set(steps)) or steps[0] <= 0:
+            raise ValueError(f"Bremsstufen aufsteigend, ohne Doppelte, über 0: {steps}")
+        if len(steps) > MAX_ACTIONS_PER_BUDGET:
+            raise ValueError(f"Höchstens {MAX_ACTIONS_PER_BUDGET} Bremsstufen (AWS-Grenze)")
 
 
 # --- Helpers -----------------------------------------------------------------------------------
@@ -831,17 +840,20 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
         time_unit="MONTHLY",
         limit_amount=f"{settings.monthly_budget_usd:.2f}",
         limit_unit="USD",
+        # One notification per step: each reaches the brake Lambda and the mail once a month.
         notifications=[
             aws.budgets.BudgetNotificationArgs(
                 comparison_operator="GREATER_THAN",
                 notification_type="ACTUAL",
-                threshold=100,
+                threshold=step,
                 threshold_type="PERCENTAGE",
                 subscriber_sns_topic_arns=[topic.arn],
             )
+            for step in settings.brake_steps
         ],
     )
-    # Second lock, without our code: at 100 % the budget itself denies Bedrock to the analysis.
+    # Second lock, without our code: at each step the budget itself denies Bedrock to the
+    # analysis. Free: the first two budgets with actions cost nothing, however many actions.
     deny_bedrock = aws.iam.Policy(
         "deny-bedrock",
         policy=policy({"Effect": "Deny", "Action": ["bedrock:*"], "Resource": "*"}),
@@ -870,25 +882,26 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
             }
         ),
     )
-    aws.budgets.BudgetAction(
-        "deny-bedrock-at-limit",
-        budget_name=budget.name,
-        action_type="APPLY_IAM_POLICY",
-        approval_model="AUTOMATIC",
-        notification_type="ACTUAL",
-        execution_role_arn=budget_role.arn,
-        action_threshold=aws.budgets.BudgetActionActionThresholdArgs(
-            action_threshold_type="PERCENTAGE", action_threshold_value=100
-        ),
-        definition=aws.budgets.BudgetActionDefinitionArgs(
-            iam_action_definition=aws.budgets.BudgetActionDefinitionIamActionDefinitionArgs(
-                policy_arn=deny_bedrock.arn, roles=[roles["analysis"].name]
-            )
-        ),
-        subscribers=[
-            aws.budgets.BudgetActionSubscriberArgs(address=topic.arn, subscription_type="SNS")
-        ],
-    )
+    for step in settings.brake_steps:
+        aws.budgets.BudgetAction(
+            f"deny-bedrock-at-{step}",
+            budget_name=budget.name,
+            action_type="APPLY_IAM_POLICY",
+            approval_model="AUTOMATIC",
+            notification_type="ACTUAL",
+            execution_role_arn=budget_role.arn,
+            action_threshold=aws.budgets.BudgetActionActionThresholdArgs(
+                action_threshold_type="PERCENTAGE", action_threshold_value=step
+            ),
+            definition=aws.budgets.BudgetActionDefinitionArgs(
+                iam_action_definition=aws.budgets.BudgetActionDefinitionIamActionDefinitionArgs(
+                    policy_arn=deny_bedrock.arn, roles=[roles["analysis"].name]
+                )
+            ),
+            subscribers=[
+                aws.budgets.BudgetActionSubscriberArgs(address=topic.arn, subscription_type="SNS")
+            ],
+        )
 
     outputs: dict[str, pulumi.Output[Any]] = {
         "app_url": app_origin,
