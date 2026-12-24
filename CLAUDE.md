@@ -14,6 +14,7 @@ Demo-App für Amazon Bedrock (Bilderkennung, RAG, Agent, Guardrails) am Beispiel
 - `uv run minus-eins recognize <foto>`: ein Foto, ruft Bedrock auf
 - `uv run minus-eins evaluate`: ganzes Testset, ruft Bedrock einmal pro Foto auf
 - `uv run minus-eins evaluate-search`: Suchfälle gegen die Knowledge Base, ruft Bedrock auf
+- `uv run minus-eins release-brake`: Kostenbremse lösen, ruft AWS auf
 - `infra/build-lambda.sh`, dann `pulumi preview`: Lambda-Paket bauen, Änderungen an AWS ansehen (`pulumi up` kostet Geld)
 
 ## Regeln

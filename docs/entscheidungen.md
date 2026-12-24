@@ -54,3 +54,6 @@ Eine Zeile pro Entscheidung mit echter Alternative.
 | 2026-12-24 | Beim Neuladen des Abfall-ABC stoppt jeder Wegfall, bis `--accept-removals` ihn bestätigt | nur anzeigen | eine still verschwundene Regel fällt sonst erst in der Messung auf |
 | 2026-12-24 | Python 3.14 lokal, in der CI und auf Lambda | 3.12 | eine Version überall; Lambda unterstützt 3.14 bis 2030, alle Pakete haben Wheels dafür |
 | 2026-12-24 | Rollen für Bedrock und Budgets nur mit `aws:SourceAccount` und `aws:SourceArn`; Lambda-Rollen ohne Bedingung | überall nur `aws:SourceAccount` | so zeigt es die AWS-Doku je Dienst; die Budget-Rolle darf nur die Bedrock-Sperre anhängen |
+| 2026-12-24 | Beim Neuladen stoppen nur weggefallene Einträge, geänderte Wege werden angezeigt und übernommen | auch Änderungen stoppen | Änderungen sind meist echte Regeländerungen der Stadt; `check.py` prüft das Zitat ohnehin gegen den aktuellen Text |
+| 2026-12-24 | Die Kostenbremse löst nur ein Mensch mit `minus-eins release-brake` (Concurrency, Bedrock-Sperre, Alarme wieder scharf) | automatisch nach Zeit oder zum Monatsanfang | wer die Ursache nicht kennt, zahlt sonst zweimal; die Sperre des Budgets fällt zum Monatsanfang ohnehin weg |
+| 2026-12-24 | Eine E-Mail für Alarme ist Pflicht im Stack (`alertEmail`, als Secret) | optional | sonst hält die Bremse die App still an, und niemand merkt es |

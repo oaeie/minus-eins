@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from minus_eins import documents, rules, search_eval, waste_guide
 from minus_eins.api import write_schema
 from minus_eins.aws_errors import BUSY_ERRORS
+from minus_eins.backend import brake
 from minus_eins.evaluate import Report, evaluate, load_cases
 from minus_eins.image import PhotoUnreadable, prepare_photo
 from minus_eins.recognize import PROMPT_VERSION, RecognitionFailed, recognize
@@ -51,6 +52,9 @@ def main() -> None:
     )
     commands.add_parser("documents", help="ein Dokument pro Eintrag, nach data/documents/")
     commands.add_parser("schema", help="API-Schema für die App schreiben")
+    commands.add_parser(
+        "release-brake", help="Kostenbremse lösen und Alarme wieder scharf schalten (AWS)"
+    )
     args = parser.parse_args()
 
     try:
@@ -62,6 +66,8 @@ def main() -> None:
             _documents()
         elif args.command == "evaluate-search":
             _evaluate_search()
+        elif args.command == "release-brake":
+            _release_brake()
         elif args.command == "schema":
             write_schema(APP_SCHEMA)
             print(f"Geschrieben: {APP_SCHEMA}. Danach in app/: npm run types")
@@ -75,6 +81,21 @@ def main() -> None:
         sys.exit(f"Keine gültige Antwort vom Modell: {error}")
     except (BotoCoreError, ClientError) as error:
         sys.exit(f"AWS-Fehler: {error}\nProfil, Region und Rechte prüfen (README).")
+
+
+def _release_brake() -> None:
+    region = os.environ.get("AWS_REGION")
+    if not region:
+        sys.exit("AWS_REGION fehlt in .env.")
+    account = boto3.client("sts", region_name=region).get_caller_identity()["Account"]
+    done = brake.release(
+        boto3.client("lambda", region_name=region),
+        # Budgets is a global service with its endpoint in us-east-1.
+        boto3.client("budgets", region_name="us-east-1"),
+        boto3.client("cloudwatch", region_name=region),
+        account,
+    )
+    print("\n".join(done.lines))
 
 
 def _fetch_waste_guide(accept_removals: bool = False) -> None:

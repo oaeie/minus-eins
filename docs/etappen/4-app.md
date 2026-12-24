@@ -33,10 +33,12 @@
 1. `uv run minus-eins fetch-waste-guide` und `uv run minus-eins documents`
 2. `data/collection-points.csv` aus den Seiten der Stadt füllen, Spalten `name;route;address;opening_hours;as_of`
 3. `infra/build-lambda.sh`
-4. `pulumi stack init dev`, dann `pulumi config set aws:region eu-central-1` und `pulumi config set minus-eins:modelId eu.amazon.nova-2-lite-v1:0`; E-Mail für Alarme mit `pulumi config set --secret minus-eins:alertEmail …`
-5. `pulumi preview`, danach `pulumi up`
-6. Dokumente nach `documents_bucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `knowledge_base_id` und `data_source_id` aus `pulumi stack output`
-7. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
-8. Bremse lösen, falls sie gezogen wurde: `aws lambda delete-function-concurrency --function-name minus-eins-analysis`
+4. `pulumi stack init dev`, dann `pulumi config set aws:region eu-central-1` und `pulumi config set minus-eins:modelId eu.amazon.nova-2-lite-v1:0`
+5. **Pflicht:** E-Mail für die Alarme: `pulumi config set --secret minus-eins:alertEmail <ADRESSE>`. Ohne sie bricht `pulumi up` ab. Nach dem Deploy die Bestätigungsmail von AWS Notifications anklicken, sonst kommt nichts an.
+6. `pulumi preview`, danach `pulumi up`
+7. Dokumente nach `documents_bucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `knowledge_base_id` und `data_source_id` aus `pulumi stack output`
+8. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
+
+**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst.
 
 **Offene Frage:** Was passiert, wenn Bedrock gerade drosselt?

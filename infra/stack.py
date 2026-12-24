@@ -19,7 +19,7 @@ import pulumi
 import pulumi_aws as aws
 import pulumi_aws_native as aws_native
 
-from minus_eins.backend import limits
+from minus_eins.backend import brake, limits
 from minus_eins.backend.photos import UPLOAD_PREFIX
 
 EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0"
@@ -37,7 +37,8 @@ class Settings:
     lambda_package: str  # folder built by infra/build-lambda.sh
     app_folder: str | None = None  # app/dist, uploaded by the deploy step, not by Pulumi
     monthly_budget_usd: float = 10.0
-    alert_email: str | None = None
+    # Required by __main__.py (stack configuration, as a secret); optional only for tests.
+    alert_email: pulumi.Input[str] | None = None
     # Reserved concurrency needs 100 unreserved units left in the account; new accounts often
     # have a limit of 10. None: no reservation, the brake still sets 0 when it fires.
     reserved_concurrency: int | None = None
@@ -417,6 +418,7 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
     names = {
         kind: f"minus-eins-{kind}" for kind in ("api", "analysis", "analysis-failure", "brake")
     }
+    assert names["analysis"] == brake.ANALYSIS_FUNCTION
     groups = {kind: log_group(name) for kind, name in names.items()}
     roles = {kind: service_role(f"{kind}-role", "lambda.amazonaws.com") for kind in names}
     function_arn = {
@@ -792,8 +794,10 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
         aws.sns.TopicSubscription(
             "cost-brake-mail", topic=topic.arn, protocol="email", endpoint=settings.alert_email
         )
+    tokens_alarm, analyses_alarm = brake.ALARMS
     aws.cloudwatch.MetricAlarm(
         "tokens-per-hour",
+        name=tokens_alarm,  # fixed, so `minus-eins release-brake` finds it
         namespace=NAMESPACE,
         metric_name="InputTokens",
         dimensions={"Function": "analysis"},
@@ -807,6 +811,7 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
     )
     aws.cloudwatch.MetricAlarm(
         "analyses-per-hour",
+        name=analyses_alarm,
         namespace="AWS/Lambda",
         metric_name="Invocations",
         dimensions={"FunctionName": analysis_fn.name},
@@ -821,7 +826,7 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
     # Not the budget of stage 1 (created by hand with the CLI): its own name, so both can exist.
     budget = aws.budgets.Budget(
         "monthly",
-        name="minus-eins-brake",
+        name=brake.BRAKE_BUDGET,
         budget_type="COST",
         time_unit="MONTHLY",
         limit_amount=f"{settings.monthly_budget_usd:.2f}",
@@ -845,7 +850,7 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
         "budget-action-role",
         "budgets.amazonaws.com",
         account,
-        pulumi.Output.concat("arn:aws:budgets::", account, ":budget/minus-eins-brake"),
+        pulumi.Output.concat("arn:aws:budgets::", account, f":budget/{brake.BRAKE_BUDGET}"),
     )
     aws.iam.RolePolicy(
         "budget-action-access",

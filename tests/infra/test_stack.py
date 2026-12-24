@@ -3,7 +3,6 @@
 import asyncio
 import json
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -53,32 +52,40 @@ class Mocks(pulumi.runtime.Mocks):
         return {}, []
 
 
-@pytest.fixture(scope="module")
-def stack_resources(tmp_path_factory) -> Iterator[list[tuple[str, str, dict[str, Any]]]]:
+Resources = list[tuple[str, str, dict[str, Any]]]
+
+
+def build_stack(package: Path, **settings: Any) -> Resources:
+    """Runs the program against the mocks and returns what it would create."""
     # Pulumi asks asyncio for the current loop; from Python 3.14 on there is none by default.
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    mocks = Mocks()
-    pulumi.runtime.set_mocks(mocks, project="minus-eins", stack="test", preview=False)
-    import stack
+    try:
+        mocks = Mocks()
+        pulumi.runtime.set_mocks(mocks, project="minus-eins", stack="test", preview=False)
+        import stack
 
-    package = tmp_path_factory.mktemp("lambda")
-    settings = stack.Settings(
-        region="eu-central-1",
-        model_id="eu.amazon.nova-2-lite-v1:0",
-        lambda_package=str(package),
-        alert_email=None,
-    )
+        config = stack.Settings(
+            region="eu-central-1",
+            model_id="eu.amazon.nova-2-lite-v1:0",
+            lambda_package=str(package),
+            **settings,
+        )
 
-    @pulumi.runtime.test
-    def run() -> pulumi.Output[Any]:
-        outputs = stack.build(settings)
-        return pulumi.Output.all(*outputs.values())
+        @pulumi.runtime.test
+        def run() -> pulumi.Output[Any]:
+            return pulumi.Output.all(*stack.build(config).values())
 
-    run()
-    yield mocks.resources
-    asyncio.set_event_loop(None)
-    loop.close()
+        run()
+        return mocks.resources
+    finally:
+        asyncio.set_event_loop(None)
+        loop.close()
+
+
+@pytest.fixture(scope="module")
+def stack_resources(tmp_path_factory) -> Resources:
+    return build_stack(tmp_path_factory.mktemp("lambda"))
 
 
 def of_type(resources, typ: str) -> list[tuple[str, dict[str, Any]]]:
@@ -418,6 +425,31 @@ def test_brake_topic_accepts_only_budgets_and_alarms(stack_resources):
         "budgets.amazonaws.com",
         "cloudwatch.amazonaws.com",
     ]
+
+
+def test_names_the_release_command_relies_on(stack_resources):
+    from minus_eins.backend import brake
+
+    alarms = {
+        i["name"] for _, i in of_type(stack_resources, "aws:cloudwatch/metricAlarm:MetricAlarm")
+    }
+    assert alarms == set(brake.ALARMS)
+    assert (
+        one(stack_resources, "aws:budgets/budget:Budget", "monthly")["name"] == brake.BRAKE_BUDGET
+    )
+    assert brake.ANALYSIS_FUNCTION in lambdas(stack_resources)
+
+
+def test_stack_configuration_requires_an_alert_mail():
+    text = (Path(__file__).parent.parent.parent / "infra" / "__main__.py").read_text()
+    assert 'config.require_secret("alertEmail")' in text
+
+
+def test_alert_mail_subscribes_to_the_brake_topic(tmp_path):
+    """With a mail in the configuration, the brake topic sends to it."""
+    resources = build_stack(tmp_path, alert_email="alarm@example.org")
+    mail = one(resources, "aws:sns/topicSubscription:TopicSubscription", "cost-brake-mail")
+    assert (mail["protocol"], mail["endpoint"]) == ("email", "alarm@example.org")
 
 
 def test_alarms_and_budget_pull_the_brake(stack_resources):
