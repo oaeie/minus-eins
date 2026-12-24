@@ -160,6 +160,9 @@ def _print_report(report: Report, target: Path) -> None:
     print(f"  Kategorie richtig:  {report.count('category_ok')} von {total}")
     print(f"  Akku richtig:       {report.count('battery_ok')} von {total}")
     print(f"  Fehlalarm:          {report.count('false_alarm')}")
+    if report.unclear:
+        asked = sum(r.asks_back for r in report.unclear)
+        print(f"Unklar → Rückfrage:   {asked} von {len(report.unclear)}")
     print(f"Unsicher (neues Foto): {report.count('uncertain')}")
     print(f"Mehrere Gegenstände:  {report.count('multiple')}")
     print(f"Ohne gültige Antwort: {sum(r.recognition is None for r in report.results)}")

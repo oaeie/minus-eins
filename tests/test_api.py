@@ -42,7 +42,8 @@ def test_app_examples_match_the_real_check():
         [
             WasteEntry(
                 waste_type="Elektrokleingeräte", disposal="Wertstoffhof", as_of=date(2026, 12, 23)
-            )
+            ),
+            WasteEntry(waste_type="Glühlampen", disposal="Restmülltonne", as_of=date(2026, 12, 23)),
         ]
     )
     examples = json.loads(APP_EXAMPLES.read_text(encoding="utf-8"))
@@ -52,9 +53,24 @@ def test_app_examples_match_the_real_check():
         assert check(analysis.recognition, analysis.proposal, guide) == analysis.check, analysis.id
 
 
-def test_client_sends_only_the_upload_id_never_a_key():
+def test_client_sends_only_ids_or_text_never_a_key():
     """The server makes the ids, so no client can point at another user's photo."""
-    assert set(AnalysisRequest.model_fields) == {"upload_id"}
+    assert set(AnalysisRequest.model_fields) == {"upload_id", "description"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"upload_id": "u", "description": "alter Toaster"}, {"description": " x "}],
+)
+def test_analysis_request_needs_exactly_one_input(body):
+    with pytest.raises(ValidationError):
+        AnalysisRequest.model_validate(body)
+
+
+def test_analysis_request_takes_a_description_instead_of_a_photo():
+    request = AnalysisRequest.model_validate({"description": "  alter Toaster  "})
+    assert request.description == "alter Toaster"
+    assert request.upload_id is None
 
 
 def example_analysis() -> dict:

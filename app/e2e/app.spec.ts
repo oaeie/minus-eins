@@ -6,7 +6,7 @@ import { readJpeg } from './jpeg'
 
 // 2000 x 1500 pixels, EXIF orientation 6 (phone held upright) and a made-up GPS position.
 const PHOTO = new URL('./fixtures/photo-with-gps.jpg', import.meta.url).pathname
-const [approval, referral] = EXAMPLES as [Analysis, Analysis]
+const [approval, referral, , confirmation] = EXAMPLES as [Analysis, Analysis, Analysis, Analysis]
 
 interface Backend {
   fields: string[][] // the form field names of each upload, in order
@@ -123,6 +123,7 @@ test('approve: proposal with citation, then the counter goes up and stays', asyn
   await page.getByRole('button', { name: 'Freigeben' }).click()
 
   await expect(page.getByText('1 Gegenstand weg', { exact: true })).toBeAttached()
+  await expect(page.getByText('Weg damit!')).toBeVisible()
   expect(backend.decisions).toEqual([{ id: 'example-approval', approved: true }])
 
   await page.reload()
@@ -140,6 +141,45 @@ test('referral: reason shown, approval impossible', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: 'Foto machen' })).toBeVisible()
   expect(backend.decisions).toEqual([{ id: 'example-referral', approved: false }])
+})
+
+test('confirmation: the city allows the bin only after a yes', async ({ page }) => {
+  const backend = await fakeBackend(page, confirmation)
+  await page.goto('/')
+  await takePhoto(page)
+  await expect(page.getByText('Ist es eine Glühbirne, keine LED- oder Energiesparlampe?')).toBeVisible()
+  await page.getByRole('button', { name: 'Ja, freigeben' }).click()
+  await expect(page.getByText('1 Gegenstand weg', { exact: true })).toBeAttached()
+  expect(backend.decisions).toEqual([{ id: 'example-confirmation', approved: true }])
+})
+
+test('description instead of a photo: no upload, the text goes to the analysis', async ({
+  page,
+}) => {
+  const backend = await fakeBackend(page, approval)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Beschreiben' }).click()
+  await page.getByRole('textbox', { name: 'Was willst du loswerden?' }).fill('alter Toaster')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Toaster' })).toBeVisible()
+  expect(backend.started).toEqual([{ description: 'alter Toaster' }])
+  expect(backend.fields).toEqual([])
+})
+
+test("the phone's back button goes to the start and stays in the app", async ({ page }) => {
+  await fakeBackend(page, approval)
+  await page.goto('/')
+  await takePhoto(page)
+  await expect(page.getByRole('heading', { name: 'Toaster' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('button', { name: 'Foto machen' })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/')
+})
+
+test('the gallery picker does not force the camera', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel('Foto aus der Galerie')).not.toHaveAttribute('capture')
+  await expect(page.getByLabel('Foto machen')).toHaveAttribute('capture', 'environment')
 })
 
 function errorCard(page: Page) {

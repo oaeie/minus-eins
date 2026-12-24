@@ -33,5 +33,6 @@ afterEach(() => {
   server.resetHandlers(...handlers())
   cleanup()
   localStorage.clear()
+  history.replaceState(null, '') // jsdom keeps history for the whole file
 })
 afterAll(() => server.close())

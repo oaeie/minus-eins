@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from minus_eins.evaluate import Case, Result, evaluate, load_cases
+from minus_eins.evaluate import Case, Report, Result, evaluate, load_cases
 from minus_eins.models import Category, Condition, Confidence, Recognition, Usage
 from minus_eins.recognize import RecognitionFailed
 
@@ -170,3 +170,79 @@ def test_uncertain_answers_are_counted():
     sure = result_for(Category.TOY, False, Category.TOY, False)
     unsure = result_for(Category.TOY, False, Category.TOY, False, Confidence.LOW)
     assert not sure.uncertain and unsure.uncertain
+
+
+def labelled(
+    unclear: bool = False,
+    multiple: bool = False,
+    confidence: Confidence = Confidence.HIGH,
+    multiple_items: bool = False,
+) -> Result:
+    case = Case(
+        file="x.jpg",
+        names=["Toaster"],
+        category=Category.ELECTRICAL_DEVICE,
+        has_battery=False,
+        unclear=unclear,
+        multiple=multiple,
+    )
+    rec = Recognition(
+        item="Toaster",
+        category=Category.ELECTRICAL_DEVICE,
+        condition=Condition.USED,
+        has_battery=False,
+        confidence=confidence,
+        multiple_items=multiple_items,
+    )
+    return Result(case=case, recognition=rec, usage=Usage())
+
+
+def test_a_right_answer_with_low_confidence_is_not_correct():
+    """`check` asks for a new photo then: the user never sees the right answer."""
+    assert labelled().correct
+    assert not labelled(confidence=Confidence.LOW).correct
+    assert not labelled(multiple_items=True).correct
+
+
+def test_an_unclear_photo_is_correct_only_when_the_app_asks_back():
+    assert not labelled(unclear=True).correct  # a confident guess
+    assert labelled(unclear=True, confidence=Confidence.LOW).correct
+    assert labelled(unclear=True, multiple_items=True).correct
+
+
+def test_a_photo_with_several_items_is_correct_when_recognised_as_such():
+    assert labelled(multiple=True, multiple_items=True).correct
+    assert not labelled(multiple=True).correct
+
+
+def test_report_lists_the_unclear_cases():
+    report = Report(model_id="m", results=[labelled(), labelled(unclear=True)])
+    assert len(report.unclear) == 1
+
+
+def test_optional_columns_default_to_no(tmp_path):
+    [case] = load_cases(write_cases(tmp_path, "a.jpg;Toaster;electrical_device;no"))
+    assert not case.unclear and not case.multiple
+
+
+def test_optional_columns_are_read(tmp_path):
+    path = tmp_path / "cases.csv"
+    path.write_text(
+        "file;names;category;has_battery;unclear;multiple\n"
+        "a.jpg;Toaster;electrical_device;no;yes;\n"
+        "b.jpg;Toaster;electrical_device;no;;yes\n",
+        encoding="utf-8",
+    )
+    first, second = load_cases(path)
+    assert (first.unclear, first.multiple) == (True, False)
+    assert (second.unclear, second.multiple) == (False, True)
+
+
+def test_optional_columns_are_strict_when_filled(tmp_path):
+    path = tmp_path / "cases.csv"
+    path.write_text(
+        "file;names;category;has_battery;unclear\na.jpg;Toaster;electrical_device;no;ja\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Zeile 2: unclear"):
+        load_cases(path)

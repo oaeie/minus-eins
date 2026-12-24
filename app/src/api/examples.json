@@ -65,5 +65,31 @@
       "reason": "Der Gegenstand ist nicht sicher erkannt. Bitte ein neues Foto oder eine kurze Beschreibung.",
       "rule": "uncertain_recognition"
     }
+  },
+  {
+    "id": "example-confirmation",
+    "recognition": {
+      "item": "Glühbirne",
+      "category": "lighting",
+      "condition": "used",
+      "has_battery": false,
+      "confidence": "high"
+    },
+    "proposal": {
+      "action": "dispose",
+      "disposal_route": "residual_waste_bin",
+      "citation": {
+        "waste_type": "Glühlampen",
+        "disposal": "Restmülltonne",
+        "source": "Abfall-ABC Bad Homburg"
+      },
+      "reasoning": "Glühbirnen dürfen laut Stadt in die Restmülltonne."
+    },
+    "check": {
+      "status": "confirmation_needed",
+      "reason": "Laut Abfall-ABC: Glühlampen → Restmülltonne.",
+      "rule": "household_bin_exception",
+      "question": "Ist es eine Glühbirne, keine LED- oder Energiesparlampe?"
+    }
   }
 ]

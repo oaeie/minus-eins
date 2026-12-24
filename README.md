@@ -63,6 +63,8 @@ cp testset/example.csv testset/cases.csv   # eigene Fälle eintragen, Fotos nach
 uv run minus-eins evaluate
 ```
 
+Zwei Spalten sind freiwillig, jeweils `yes`, `no` oder leer: `unclear` für absichtlich unklare Fotos (richtig ist dann nur eine Rückfrage) und `multiple` für Fotos mit mehreren Gegenständen.
+
 **App im Browser, mit Attrappe statt Backend.** Du brauchst Node 26. Die Attrappe beantwortet alle Aufrufe mit erfundenen Beispielen, es fallen keine Kosten an.
 
 ```bash

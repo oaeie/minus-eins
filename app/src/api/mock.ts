@@ -3,7 +3,7 @@ import examples from './examples.json' with { type: 'json' }
 import type { Analysis, AnalysisStarted, AnalysisState, UploadTarget } from './types'
 
 // Mock backend for development and tests. Made-up examples, no call to AWS.
-// The three answers come in turn, so every check status can be seen.
+// The answers come in turn, for a photo as for a description, so every check status can be seen.
 // Texts shown to the user stay German.
 
 // The examples live in JSON so the Python tests can check them against `check()`: if a rule or a

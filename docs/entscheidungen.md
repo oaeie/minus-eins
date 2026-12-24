@@ -30,3 +30,18 @@ Eine Zeile pro Entscheidung mit echter Alternative.
 | 2026-12-24 | Steht im Eintrag kein Weg: Verweis an die Abfallberatung (`no_route`) | Weg des Modells übernehmen | „siehe Bauschutt“ und ähnliche Einträge nennen kein Ziel |
 | 2026-12-24 | Zitat normalisiert vergleichen (Groß-/Kleinschreibung, Leerzeichen, Striche) | Zeichen für Zeichen | das Modell schreibt Striche und Leerzeichen anders, gemeint ist derselbe Eintrag |
 | 2026-12-24 | Abgebrochenes Warten: „Nochmal versuchen“ fragt dieselbe Analyse erneut ab | neu hochladen und neu analysieren | die Analyse läuft auf dem Server weiter; ein zweiter Modellaufruf kostet doppelt |
+| 2026-12-24 | Ausnahmen der Haustonne nur mit passendem Namen (Wortliste) und nach Rückfrage (`confirmation_needed`) | nur am Zitat festmachen; Ausnahmen streichen | das Zitat wählt das Modell; ob Farbe eingetrocknet oder eine Lampe eine Glühbirne ist, zeigt kein Foto sicher |
+| 2026-12-24 | Akku, Elektrogerät oder Chemikalie mit unklarem Zustand: nicht weitergeben, Verweis | wie unbeschädigt behandeln | ein Schaden, den das Foto nicht zeigt, ist trotzdem einer |
+| 2026-12-24 | Nachtspeicheröfen sind Elektrogeräte, kein `cooling_heating_device` | bei den Wärmegeräten lassen | die Stadt nennt Spezialentsorger, nicht Metallabfuhr oder Deponie; der Weg endet beim Verweis |
+| 2026-12-24 | `lighting` nur für Leuchtmittel, Medikamente sind `other` | Lampen und Medikamente wie bisher | eine Stehlampe ist ein Elektrogerät; Medikamente gehören laut Stadt in die Restmülltonne |
+| 2026-12-24 | Heizlüfter im Testset als `electrical_device` beschriftet, vor dem ersten Messlauf | Label lassen | das Label widersprach der Entscheidung zu den Heizgeräten, nicht dem Modell zuliebe |
+| 2026-12-24 | Messung: richtig nur ohne Rückfrage; Spalten `unclear` und `multiple` im Testset | jede richtige Antwort zählt | eine Antwort mit `low` sieht der Nutzer nie, sie hilft ihm nicht |
+| 2026-12-24 | Texteingabe statt Foto schon jetzt im Vertrag und in der App | erst in Etappe 3 | manche Dinge lassen sich schlecht fotografieren; der Vertrag steht, bevor das Backend entsteht |
+| 2026-12-24 | Zurück-Taste führt zum Start (ein History-Eintrag je Besuch) | Zurück verlässt die App | sonst ist das Ergebnis mit einem Wisch weg |
+| 2026-12-24 | „Weg damit“ sichtbar nach jeder Freigabe, Zähler springt | nur der Zähler ändert sich | der Moment des Loswerdens ist der Grund, die App zu benutzen |
+| 2026-12-24 | Galerie als zweiter Button, Kamera bleibt der erste | nur Kamera; nur Galerie | Fotos von früher sollen gehen, ohne die Kamera zu verstecken |
+| 2026-12-24 | Zitat bei harmlosen Gegenständen gegen die Retrieve-Treffer prüfen (Etappe 3) | nichts tun; Wortliste je Eintrag | ein echtes, aber fremdes Zitat gibt sonst ein Sofa frei |
+| 2026-12-24 | Kostenbremse: Budget Action und CloudWatch-Alarm setzen die Lambda auf Reserved Concurrency 0 | nur Warnung per E-Mail | ein Alarm um Mitternacht hält nichts an |
+| 2026-12-24 | Ein Hook für Bash sperrt Merges, das Überspringen der Git-Hooks, `core.hooksPath`, jeden Force-Push und Schreibzugriffe über `gh api`; seltene gh-Befehle fragen nach; ohne jq wird alles gesperrt | nur Deny-Regeln | Deny-Regeln greifen nur bei genau einer Schreibweise; eine Prüfung, die nicht lesen kann, darf nicht durchlassen |
+| 2026-12-24 | uv nimmt nur Releases, die älter als 7 Tage sind (`exclude-newer`) | immer das Neueste | ein gekapertes Paket ist meist binnen Tagen entdeckt und zurückgezogen |
+| 2026-12-24 | CI prüft, dass jeder Commit eines PRs nur Noreply-Adressen trägt; nur Hashes im Log | nur der lokale Hook | der lokale Hook lässt sich abschalten, die CI nicht |

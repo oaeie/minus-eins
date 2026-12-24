@@ -130,11 +130,19 @@ EXPECTED_EXCEPTIONS = {
     (C.LIGHTING, "Halogenlampen"): R.RESIDUAL_WASTE_BIN,
 }
 COOLING = {R.SCRAP_METAL_COLLECTION, R.LANDFILL_BRANDHOLZ}
+# An item name that names exactly the kind each exception is for.
+EXCEPTION_ITEMS = {
+    "Dispersionsfarbe getrocknet": "eingetrocknete Dispersionsfarbe",
+    "Dispersionsfarbeimer, restentleert": "leerer Dispersionsfarbeimer",
+    "Glühlampen": "Glühbirne",
+    "Halogenlampen": "Halogenlampe",
+}
 
 
 def test_tables_are_exactly_the_decided_ones():
     assert {c: set(r) for c, r in ALLOWED_ROUTES.items()} == EXPECTED_ALLOWED
-    assert HOUSEHOLD_BIN_EXCEPTIONS == EXPECTED_EXCEPTIONS
+    assert {k: e.route for k, e in HOUSEHOLD_BIN_EXCEPTIONS.items()} == EXPECTED_EXCEPTIONS
+    assert all(e.question.endswith("?") for e in HOUSEHOLD_BIN_EXCEPTIONS.values())
 
 
 # Rule 1: hazardous items and electrical devices never into a household bin
@@ -160,13 +168,15 @@ def test_any_category_with_battery_never_into_household_bins(category):
     assert result.rule == "no_hazardous_in_household_bins"
 
 
-def test_dried_emulsion_paint_may_go_into_residual_waste():
+def test_dried_emulsion_paint_may_go_into_residual_waste_after_confirmation():
     result = check(
         recognition(Category.PAINT_CHEMICAL, item="Eimer mit eingetrockneter Wandfarbe"),
         dispose(R.RESIDUAL_WASTE_BIN, waste_type=DRIED_EMULSION_PAINT),
         GUIDE,
     )
-    assert result.status == Status.APPROVAL_POSSIBLE
+    assert result.status == Status.CONFIRMATION_NEEDED
+    assert result.question == "Ist die Farbe ganz eingetrocknet, ohne flüssigen Rest?"
+    assert result.reason == "Laut Abfall-ABC: Dispersionsfarbe getrocknet → Restmülltonne."
 
 
 @pytest.mark.parametrize("waste_type", ["Farben", "Lacke, Lasur", "Dispersionsfarbe flüssig"])
@@ -249,16 +259,54 @@ def test_hazard_reason_wins_over_missing_citation():
 
 
 @pytest.mark.parametrize(("category", "waste_type"), list(EXPECTED_EXCEPTIONS))
-def test_city_exceptions_allow_their_household_bin(category, waste_type):
+def test_city_exceptions_allow_their_household_bin_only_after_a_question(category, waste_type):
+    route = EXPECTED_EXCEPTIONS[(category, waste_type)]
+    item = EXCEPTION_ITEMS[waste_type]
+    result = check(recognition(category, item=item), dispose(route, waste_type), GUIDE)
+    assert result.status == Status.CONFIRMATION_NEEDED
+    assert result.rule == "household_bin_exception"
+    assert result.question
+
+
+@pytest.mark.parametrize(("category", "waste_type"), list(EXPECTED_EXCEPTIONS))
+def test_city_exceptions_need_the_item_to_name_its_kind(category, waste_type):
+    """The citation is the model's choice: an unnamed "Gegenstand" gets no exception."""
     route = EXPECTED_EXCEPTIONS[(category, waste_type)]
     result = check(recognition(category), dispose(route, waste_type), GUIDE)
-    assert result.status == Status.APPROVAL_POSSIBLE
+    assert result.rule == "no_hazardous_in_household_bins"
+
+
+@pytest.mark.parametrize(
+    ("item", "waste_type"),
+    [
+        ("LED-Lampe", "Glühlampen"),
+        ("Energiesparlampe", "Glühlampen"),
+        ("LED-Glühbirne", "Glühlampen"),  # looks like a bulb, is an LED
+        ("Leuchtstoffröhre", "Halogenlampen"),
+        ("Halogen-Glühbirne", "Glühlampen"),  # belongs to its own entry
+        ("Lampe", "Glühlampen"),  # kind not recognised
+        ("Lackdose", DRIED_EMULSION_PAINT),
+        ("Dispersionslack", DRIED_EMULSION_PAINT),
+        ("Farbe", DRIED_EMULSION_PAINT),  # kind not recognised
+        ("Lackeimer", "Dispersionsfarbeimer, restentleert"),
+        ("Farbe", "Dispersionsfarbeimer, restentleert"),
+    ],
+)
+def test_city_exceptions_not_for_other_kinds(item, waste_type):
+    category = C.LIGHTING if "lampen" in waste_type else C.PAINT_CHEMICAL
+    route = EXPECTED_EXCEPTIONS[(category, waste_type)]
+    result = check(recognition(category, item=item), dispose(route, waste_type), GUIDE)
+    assert result.status == Status.REFERRAL
+    assert result.rule == "no_hazardous_in_household_bins"
 
 
 @pytest.mark.parametrize(("category", "waste_type"), list(EXPECTED_EXCEPTIONS))
 def test_city_exceptions_not_with_battery(category, waste_type):
     route = EXPECTED_EXCEPTIONS[(category, waste_type)]
-    result = check(recognition(category, battery=True), dispose(route, waste_type), GUIDE)
+    item = EXCEPTION_ITEMS[waste_type]
+    result = check(
+        recognition(category, battery=True, item=item), dispose(route, waste_type), GUIDE
+    )
     assert result.rule == "no_hazardous_in_household_bins"
 
 
@@ -489,7 +537,51 @@ def test_empty_paint_bucket_seen_as_packaging_may_use_the_city_exception():
         dispose(R.YELLOW_BAG, "Dispersionsfarbeimer, restentleert"),
         GUIDE,
     )
+    assert result.status == Status.CONFIRMATION_NEEDED
+    assert result.question == "Ist der Eimer leer, ohne Farbreste?"
+
+
+def test_only_city_exceptions_ever_ask_for_confirmation():
+    """Everything else is either allowed or not: a question must not become a loophole."""
+    for route in R:
+        for category in Category:
+            result = check(recognition(category), dispose(route), GUIDE)
+            assert result.status != Status.CONFIRMATION_NEEDED
+            assert result.question is None
+
+
+@pytest.mark.parametrize("action", [Action.SELL, Action.DONATE])
+def test_hazardous_in_unclear_condition_is_not_passed_on(action):
+    rec = recognition(Category.BATTERY, condition=Condition.UNCLEAR)
+    result = check(rec, Proposal(action=action, reasoning="Noch gut."), GUIDE)
+    assert result.status == Status.REFERRAL
+    assert result.rule == "no_reuse_of_unclear_hazardous"
+
+
+def test_harmless_in_unclear_condition_may_be_passed_on():
+    rec = recognition(Category.TEXTILE, condition=Condition.UNCLEAR)
+    result = check(rec, Proposal(action=Action.DONATE, reasoning="Noch gut."), GUIDE)
     assert result.status == Status.APPROVAL_POSSIBLE
+
+
+def test_night_storage_heater_is_no_cooling_device():
+    """The city names special disposal companies for it, not scrap metal or Brandholz."""
+    rec = recognition(Category.OTHER, item="Nachtspeicherofen")
+    assert hazard_categories(rec, None) == {C.ELECTRICAL_DEVICE}
+    guide = lookup(
+        [
+            WasteEntry(
+                waste_type="Nachtspeicheröfen",
+                disposal="Spezialentsorger, privater Entsorger",
+                as_of=AS_OF,
+            )
+        ]
+    )
+    proposal = dispose(
+        R.PRIVATE_DISPOSAL_COMPANY, "Nachtspeicheröfen", "Spezialentsorger, privater Entsorger"
+    )
+    result = check(rec, proposal, guide)
+    assert result.status == Status.REFERRAL  # special disposal: the waste advice knows whom
 
 
 def test_device_with_battery_must_fit_both_lists():

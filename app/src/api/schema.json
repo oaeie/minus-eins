@@ -35,15 +35,35 @@
       "type": "object"
     },
     "AnalysisRequest": {
+      "description": "Exactly one of both: a photo the server issued the id for, or a description.",
       "properties": {
         "upload_id": {
-          "title": "Upload Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upload Id"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
         }
       },
-      "required": [
-        "upload_id"
-      ],
       "title": "AnalysisRequest",
       "type": "object"
     },
@@ -172,6 +192,18 @@
           ],
           "default": null,
           "title": "Rule"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
         }
       },
       "required": [
@@ -352,6 +384,7 @@
     "Status": {
       "enum": [
         "approval_possible",
+        "confirmation_needed",
         "referral",
         "new_photo"
       ],

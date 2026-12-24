@@ -10,6 +10,7 @@ interface Props {
   onDiscard: () => void
   onAcknowledge: () => void
   onNewPhoto: () => void
+  onDescribe: () => void
   onCancel: () => void
 }
 
@@ -46,6 +47,29 @@ function LockableButton(props: {
   )
 }
 
+function ProposalText({ analysis }: { analysis: Analysis }) {
+  const { proposal } = analysis
+  return (
+    <>
+      <p className="proposal">
+        <strong>{ACTION[proposal.action]}</strong>
+        {proposal.disposal_route && <> über {ROUTE[proposal.disposal_route]}</>}
+      </p>
+      <p>{proposal.reasoning}</p>
+      {proposal.citation && (
+        <figure>
+          <figcaption>Laut Abfall-ABC Bad Homburg:</figcaption>
+          <blockquote>
+            {proposal.citation.waste_type}: {proposal.citation.disposal}
+          </blockquote>
+          <ExternalLink href={WASTE_GUIDE_URL}>Im Abfall-ABC nachlesen</ExternalLink>
+        </figure>
+      )}
+      <p className="hint">Die App verschickt nichts und stellt nichts ein. Du entscheidest.</p>
+    </>
+  )
+}
+
 // Shows proposal and check. Approval is only possible when the fixed rules allow it.
 export function Result({
   analysis,
@@ -55,9 +79,10 @@ export function Result({
   onDiscard,
   onAcknowledge,
   onNewPhoto,
+  onDescribe,
   onCancel,
 }: Props) {
-  const { recognition, proposal, check } = analysis
+  const { recognition, check } = analysis
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -85,27 +110,31 @@ export function Result({
 
       {check.status === 'approval_possible' && (
         <>
-          <p className="proposal">
-            <strong>{ACTION[proposal.action]}</strong>
-            {proposal.disposal_route && <> über {ROUTE[proposal.disposal_route]}</>}
-          </p>
-          <p>{proposal.reasoning}</p>
-          {proposal.citation && (
-            <figure>
-              <figcaption>Laut Abfall-ABC Bad Homburg:</figcaption>
-              <blockquote>
-                {proposal.citation.waste_type}: {proposal.citation.disposal}
-              </blockquote>
-              <ExternalLink href={WASTE_GUIDE_URL}>Im Abfall-ABC nachlesen</ExternalLink>
-            </figure>
-          )}
-          <p className="hint">Die App verschickt nichts und stellt nichts ein. Du entscheidest.</p>
+          <ProposalText analysis={analysis} />
           <div className="buttons">
             <LockableButton primary busy={busy} onClick={onApprove}>
               {busy ? 'Speichert …' : 'Freigeben'}
             </LockableButton>
             <LockableButton busy={busy} onClick={onDiscard}>
               Verwerfen
+            </LockableButton>
+          </div>
+        </>
+      )}
+
+      {check.status === 'confirmation_needed' && (
+        // The city allows this bin only under a condition the photo cannot show: the user says.
+        <>
+          <ProposalText analysis={analysis} />
+          <p className="question">
+            <strong>{check.question}</strong>
+          </p>
+          <div className="buttons">
+            <LockableButton primary busy={busy} onClick={onApprove}>
+              {busy ? 'Speichert …' : 'Ja, freigeben'}
+            </LockableButton>
+            <LockableButton busy={busy} onClick={onDiscard}>
+              Nein
             </LockableButton>
           </div>
         </>
@@ -134,6 +163,9 @@ export function Result({
           <div className="buttons">
             <button type="button" className="primary" onClick={onNewPhoto}>
               Neues Foto
+            </button>
+            <button type="button" onClick={onDescribe}>
+              Beschreiben
             </button>
             <button type="button" onClick={onCancel}>
               Abbrechen

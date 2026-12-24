@@ -5,7 +5,12 @@ import type { Analysis } from './api/types'
 import { WASTE_ADVICE_URL, WASTE_GUIDE_URL } from './labels'
 import { Result } from './Result'
 
-const [approval, referral, newPhoto] = EXAMPLES as [Analysis, Analysis, Analysis]
+const [approval, referral, newPhoto, confirmation] = EXAMPLES as [
+  Analysis,
+  Analysis,
+  Analysis,
+  Analysis,
+]
 
 function show(analysis: Analysis, extra: { busy?: boolean; notice?: string } = {}) {
   const handlers = {
@@ -13,6 +18,7 @@ function show(analysis: Analysis, extra: { busy?: boolean; notice?: string } = {
     onDiscard: vi.fn(),
     onAcknowledge: vi.fn(),
     onNewPhoto: vi.fn(),
+    onDescribe: vi.fn(),
     onCancel: vi.fn(),
   }
   render(<Result analysis={analysis} {...extra} {...handlers} />)
@@ -138,16 +144,43 @@ describe('new photo', () => {
     expect(screen.getByRole('heading', { name: 'Mehrere Gegenstände' })).toBeInTheDocument()
   })
 
-  it('asks for a new photo, or lets the user cancel, and offers nothing else', async () => {
-    const { user, onNewPhoto, onCancel } = show(newPhoto)
+  it('asks for a new photo or a description, or lets the user cancel', async () => {
+    const { user, onNewPhoto, onDescribe, onCancel } = show(newPhoto)
     expect(region('Nicht sicher erkannt')).toHaveTextContent('neues Foto')
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Neues Foto',
+      'Beschreiben',
       'Abbrechen',
     ])
     await user.click(screen.getByRole('button', { name: 'Neues Foto' }))
+    await user.click(screen.getByRole('button', { name: 'Beschreiben' }))
     await user.click(screen.getByRole('button', { name: 'Abbrechen' }))
     expect(onNewPhoto).toHaveBeenCalledOnce()
+    expect(onDescribe).toHaveBeenCalledOnce()
     expect(onCancel).toHaveBeenCalledOnce()
+  })
+})
+
+describe('confirmation needed', () => {
+  it('shows the proposal with citation and asks what the photo cannot show', () => {
+    show(confirmation)
+    const result = region('Glühbirne')
+    expect(result).toHaveTextContent('Entsorgen über Restmülltonne')
+    expect(result).toHaveTextContent('Glühlampen: Restmülltonne')
+    expect(result).toHaveTextContent('Ist es eine Glühbirne, keine LED- oder Energiesparlampe?')
+  })
+
+  it('"Ja, freigeben" approves, "Nein" discards', async () => {
+    const { user, onApprove, onDiscard } = show(confirmation)
+    await user.click(screen.getByRole('button', { name: 'Ja, freigeben' }))
+    await user.click(screen.getByRole('button', { name: 'Nein' }))
+    expect(onApprove).toHaveBeenCalledOnce()
+    expect(onDiscard).toHaveBeenCalledOnce()
+  })
+
+  it('is locked while saving', async () => {
+    const { user, onApprove } = show(confirmation, { busy: true })
+    await user.click(screen.getByRole('button', { name: 'Speichert …' }))
+    expect(onApprove).not.toHaveBeenCalled()
   })
 })

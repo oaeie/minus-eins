@@ -158,3 +158,60 @@ h2:focus,
 .card:focus {
   outline: none; /* focused by the app for screen readers, not by the user */
 }
+
+input[type='text'] {
+  font: inherit;
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+}
+
+.question {
+  font-size: 1.1rem;
+}
+
+/* "Weg damit": the moment the app is used for. Calm when reduced motion is asked for. */
+.done {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  font-weight: 600;
+  animation: done-in 400ms ease-out;
+}
+
+.done-mark {
+  display: inline-block;
+  color: var(--accent);
+  animation: done-mark 600ms ease-out;
+}
+
+.bump {
+  display: inline-block;
+  animation: bump 500ms ease-out;
+}
+
+@keyframes done-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+@keyframes done-mark {
+  0% {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.4);
+  }
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.3);
+  }
+}

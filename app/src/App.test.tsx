@@ -5,6 +5,8 @@ import App from './App'
 import { EXAMPLES, handlers } from './api/mock'
 import type { Analysis, Decision } from './api/types'
 import { PhotoError } from './errors'
+import schema from './api/schema.json' with { type: 'json' }
+import { DESCRIPTION_MAX } from './labels'
 import { server, testBackend } from './test/setup'
 
 // There is no canvas in tests: the photo is passed on unchanged.
@@ -48,7 +50,12 @@ function gate() {
   return { promise, resolve }
 }
 
-const [approval, referral, newPhoto] = EXAMPLES as [Analysis, Analysis, Analysis]
+const [approval, referral, newPhoto, confirmation] = EXAMPLES as [
+  Analysis,
+  Analysis,
+  Analysis,
+  Analysis,
+]
 
 it('shows the proposal with citation and counts up after approval', async () => {
   only(approval)
@@ -273,4 +280,107 @@ it('the camera input asks for the rear camera and images only', () => {
   const input = screen.getByLabelText('Foto machen')
   expect(input).toHaveAttribute('accept', 'image/*')
   expect(input).toHaveAttribute('capture', 'environment')
+})
+
+it('after an approval the start screen shows it: "Weg damit"', async () => {
+  only(approval)
+  const user = await selectPhoto()
+  await user.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect(await screen.findByText(/Weg damit!/)).toHaveTextContent(
+    'Weg damit! Freigegeben. 1 Gegenstand weg.',
+  )
+})
+
+it('discarding shows no "Weg damit"', async () => {
+  only(approval)
+  const user = await selectPhoto()
+  await user.click(await screen.findByRole('button', { name: 'Verwerfen' }))
+  await screen.findByRole('button', { name: 'Foto machen' })
+  expect(screen.queryByText(/Weg damit!/)).not.toBeInTheDocument()
+})
+
+it('a bin the city allows under a condition needs a yes from the user', async () => {
+  only(confirmation)
+  const decisions = recordDecisions()
+  const user = await selectPhoto()
+  expect(await screen.findByText(/keine LED- oder Energiesparlampe/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Freigeben' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Ja, freigeben' }))
+  expect(await screen.findByText('1 Gegenstand weg')).toBeInTheDocument()
+  expect(decisions).toEqual([{ id: 'example-confirmation', approved: true }])
+})
+
+describe('description instead of a photo', () => {
+  it('sends the typed text and shows the result', async () => {
+    let started: unknown
+    server.use(
+      http.post('/api/analysis', async ({ request }) => {
+        started = await request.json()
+        return HttpResponse.json({ id: approval.id })
+      }),
+    )
+    const user = userEvent.setup()
+    show()
+    await user.click(screen.getByRole('button', { name: 'Beschreiben' }))
+    const field = screen.getByRole('textbox', { name: 'Was willst du loswerden?' })
+    expect(field).toHaveFocus()
+    await user.type(field, '  alter Toaster  {Enter}')
+    expect(await screen.findByRole('heading', { name: 'Toaster' })).toBeInTheDocument()
+    expect(started).toEqual({ description: 'alter Toaster' })
+  })
+
+  it('an empty description is not sent', async () => {
+    let starts = 0
+    server.use(
+      http.post('/api/analysis', () => {
+        starts += 1
+        return HttpResponse.json({ id: approval.id })
+      }),
+    )
+    const user = userEvent.setup()
+    show()
+    await user.click(screen.getByRole('button', { name: 'Beschreiben' }))
+    await user.click(screen.getByRole('button', { name: 'Vorschlag holen' }))
+    expect(screen.getByRole('textbox', { name: 'Was willst du loswerden?' })).toBeInvalid()
+    expect(starts).toBe(0)
+  })
+
+  it('is offered when the photo was not clear, and can be cancelled', async () => {
+    only(newPhoto)
+    const user = await selectPhoto()
+    await user.click(await screen.findByRole('button', { name: 'Beschreiben' }))
+    expect(screen.getByRole('textbox', { name: 'Was willst du loswerden?' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.getByRole('button', { name: 'Foto machen' })).toHaveFocus()
+  })
+
+  it('has the same length limit as the backend', () => {
+    expect(schema.$defs.AnalysisRequest.properties.description.anyOf[0]!.maxLength).toBe(
+      DESCRIPTION_MAX,
+    )
+    show()
+  })
+})
+
+it('"Aus der Galerie" opens the picker without the camera', async () => {
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click')
+  const user = userEvent.setup()
+  show()
+  await user.click(screen.getByRole('button', { name: 'Aus der Galerie' }))
+  expect(click).toHaveBeenCalledOnce()
+  const input = click.mock.contexts[0] as HTMLInputElement
+  expect(input).toHaveAttribute('aria-label', 'Foto aus der Galerie') // hidden: no a11y name
+  expect(input).not.toHaveAttribute('capture')
+})
+
+it("the phone's back button returns to the start instead of leaving the app", async () => {
+  only(approval)
+  const before = history.length
+  await selectPhoto()
+  await screen.findByRole('heading', { name: 'Toaster' })
+  expect(history.length).toBe(before + 1) // one entry for the whole visit, not one per screen
+
+  history.back()
+
+  expect(await screen.findByRole('button', { name: 'Foto machen' })).toHaveFocus()
 })

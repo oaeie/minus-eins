@@ -65,10 +65,12 @@ export type Reasoning = string;
  * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
  * via the `definition` "Status".
  */
-export type Status = "approval_possible" | "referral" | "new_photo";
+export type Status = "approval_possible" | "confirmation_needed" | "referral" | "new_photo";
 export type Reason = string;
 export type Rule = string | null;
-export type UploadId = string;
+export type Question = string | null;
+export type UploadId = string | null;
+export type Description = string | null;
 export type Id1 = string;
 export type Id2 = string;
 /**
@@ -144,13 +146,17 @@ export interface CheckResult {
   status: Status;
   reason: Reason;
   rule?: Rule;
+  question?: Question;
 }
 /**
+ * Exactly one of both: a photo the server issued the id for, or a description.
+ *
  * This interface was referenced by `MinusEinsAPI`'s JSON-Schema
  * via the `definition` "AnalysisRequest".
  */
 export interface AnalysisRequest {
-  upload_id: UploadId;
+  upload_id?: UploadId;
+  description?: Description;
 }
 /**
  * This interface was referenced by `MinusEinsAPI`'s JSON-Schema

@@ -14,6 +14,8 @@ import type {
 
 export interface Backend {
   analyze(photo: Blob): Promise<Analysis>
+  // Instead of a photo: what the user typed, e.g. when the camera cannot show it well.
+  describe(description: string): Promise<Analysis>
   // Asks again for an analysis that was started already: no new upload, no second model call.
   resume(id: string): Promise<Analysis>
   decide(decision: Decision): Promise<void>
@@ -84,12 +86,14 @@ export function backend({
     }
   }
 
+  async function start(request: AnalysisRequest): Promise<Analysis> {
+    const started = await json<AnalysisStarted>(await postJson(`${base}/analysis`, request))
+    return resume(started.id)
+  }
+
   return {
-    async analyze(photo) {
-      const request: AnalysisRequest = { upload_id: await upload(photo) }
-      const started = await json<AnalysisStarted>(await postJson(`${base}/analysis`, request))
-      return resume(started.id)
-    },
+    analyze: async (photo) => start({ upload_id: await upload(photo) }),
+    describe: (description) => start({ description }),
     resume,
     async decide(decision) {
       const response = await postJson(`${base}/decision`, decision)

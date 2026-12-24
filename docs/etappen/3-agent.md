@@ -8,7 +8,9 @@
 - [x] `check.py` prüft das Zitat gegen das Abfall-ABC und leitet den erlaubten Weg aus dem Text der Stadt ab, nicht aus dem des Modells
 - [ ] Strands-Agent mit `find_rules`, `find_collection_points`, `ask_question`, `draft_listing`, `submit_proposal`. Alle Tools nur lesend, eigene IAM-Rolle ohne Schreibrechte
 - [ ] Höchstens eine Rückfrage und eine Obergrenze für Tool-Aufrufe
-- [ ] Vertrag erweitern: Texteingabe statt Foto, Status für Rückfrage, Zitat mit Dokument-ID aus dem Retrieve-Ergebnis. `check()` prüft dann zusätzlich, ob das Zitat wirklich unter den Treffern war
+- [x] Vertrag erweitern: Texteingabe statt Foto (`description`), Status `confirmation_needed` mit Frage
+- [ ] Zitat mit Dokument-ID aus dem Retrieve-Ergebnis (entschieden). `check()` prüft dann zusätzlich, ob das Zitat wirklich unter den Treffern war: auch für harmlose Gegenstände
+- [ ] Texteingabe im Backend: als Daten an Erkennung und Agent, mit Guardrail
 - [ ] Erkennung und Abfall-ABC als Daten in den Agent-Prompt, klar abgegrenzt (z. B. `<erkennung>…</erkennung>`), nie als Anweisung
 - [ ] Tool-Ergebnisse prüfen, bevor sie zum Modell gehen: nur bekannte Felder weitergeben, Freitext aus Treffern mit `ApplyGuardrail` prüfen
 - [ ] Bedrock Guardrail anlegen und einbinden: auf Texteingabe und Ausgabe des Agenten (`reasoning` wird angezeigt). Immer mit fester Version, nie `DRAFT`

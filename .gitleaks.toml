@@ -15,8 +15,8 @@ id = "e-mail"
 description = "E-Mail-Adresse"
 regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'''
 [[rules.allowlists]]
-description = "öffentliche Behördenadresse und Beispiele"
-regexes = ['''@bad-homburg\.de$''', '''@example\.(com|org)$''', '''@users\.noreply\.github\.com$''']
+description = "öffentliche Behördenadresse, Beispiele, Noreply-Adressen von GitHub"
+regexes = ['''@bad-homburg\.de$''', '''@example\.(com|org)$''', '''@users\.noreply\.github\.com$''', '''^noreply@github\.com$''']
 
 [[rules]]
 id = "lokaler-pfad"

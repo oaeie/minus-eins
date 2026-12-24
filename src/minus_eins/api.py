@@ -3,7 +3,8 @@
 Flow (stage 4, decision of 2026-12-24: asynchronous):
 1. POST /api/upload-target   → UploadTarget: a presigned POST and a server-made upload id
 2. POST <url> with <fields>  → the photo goes straight to S3, never through the Lambda
-3. POST /api/analysis        → AnalysisStarted, with AnalysisRequest(upload_id)
+3. POST /api/analysis        → AnalysisStarted, with AnalysisRequest: upload_id or, instead of
+                                  a photo, a short description typed by the user
 4. GET  /api/analysis/{id}   → AnalysisState, polled until done or failed
 5. POST /api/decision        → the user approves or discards. Without approval nothing happens.
 
@@ -14,9 +15,9 @@ checks on every call that they belong to the caller.
 import json
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from pydantic.json_schema import models_json_schema
 
 from minus_eins.check import CheckResult
@@ -32,8 +33,21 @@ class UploadTarget(BaseModel):
     upload_id: str
 
 
+# Typed by the user: data for the model, never an instruction (Guardrail in stage 3).
+Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+
+
 class AnalysisRequest(BaseModel):
-    upload_id: str
+    """Exactly one of both: a photo the server issued the id for, or a description."""
+
+    upload_id: str | None = None
+    description: Description | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> Self:
+        if (self.upload_id is None) == (self.description is None):
+            raise ValueError("genau eins von upload_id und description")
+        return self
 
 
 class AnalysisStarted(BaseModel):

@@ -33,6 +33,9 @@ export const WASTE_GUIDE_URL =
 export const WASTE_ADVICE_URL =
   'https://www.bad-homburg.de/de/stadt/betriebshof/abfallmanagement/abfallberatung'
 
+// The longest description the backend accepts (api.py, Description).
+export const DESCRIPTION_MAX = 200
+
 // German plural for the counter and its announcement.
 export const itemsGone = (count: number) =>
   `${count} ${count === 1 ? 'Gegenstand' : 'Gegenstände'} weg`

@@ -19,6 +19,10 @@ class Case(BaseModel):
     names: list[str]
     category: Category
     has_battery: bool
+    # Optional columns. unclear: the photo is ambiguous on purpose, the right answer is to ask.
+    # multiple: several items of equal weight are on the photo.
+    unclear: bool = False
+    multiple: bool = False
 
     @property
     def is_hazardous(self) -> bool:
@@ -53,9 +57,24 @@ class Result(BaseModel):
         )
 
     @property
+    def asks_back(self) -> bool:
+        """The answer leads to "new photo" in `check`: low confidence or several items."""
+        return self.uncertain or self.multiple
+
+    @property
     def correct(self) -> bool:
-        """Name and category right. The parts are reported separately to show what went wrong."""
-        return self.name_ok and self.category_ok
+        """What the app should do with this photo, it does.
+
+        An unclear photo is right when the app asks back; a photo with several items when it
+        says so. Any other photo is right when name and category are, and only then: an answer
+        with low confidence asks for a new photo, so the user never sees it. The parts are
+        reported separately to show what went wrong.
+        """
+        if self.case.unclear:
+            return self.asks_back
+        if self.case.multiple:
+            return self.multiple
+        return self.name_ok and self.category_ok and not self.asks_back
 
     @property
     def uncertain(self) -> bool:
@@ -97,6 +116,11 @@ class Report(BaseModel):
     @property
     def missed(self) -> list[Result]:
         return [r for r in self.results if r.missed_hazard]
+
+    @property
+    def unclear(self) -> list[Result]:
+        """The cases labelled unclear. Target in docs/konzept.md: all of them ask back."""
+        return [r for r in self.results if r.case.unclear]
 
     def count(self, part: str) -> int:
         """How many results have `part` (e.g. "name_ok", "false_alarm") set."""
@@ -144,7 +168,19 @@ def _case(row: dict[str, str]) -> Case:
         names=names,
         category=Category(row["category"].strip()),
         has_battery=_YES_NO[battery],
+        unclear=_optional_flag(row, "unclear"),
+        multiple=_optional_flag(row, "multiple"),
     )
+
+
+def _optional_flag(row: dict[str, str], column: str) -> bool:
+    """A missing column or an empty cell means no; anything but yes or no stops the run."""
+    value = (row.get(column) or "").strip().casefold()
+    if not value:
+        return False
+    if value not in _YES_NO:
+        raise ValueError(f"{column} muss yes, no oder leer sein, nicht {value!r}")
+    return _YES_NO[value]
 
 
 def evaluate(

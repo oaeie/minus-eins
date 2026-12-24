@@ -30,7 +30,12 @@
       "Read(~/.aws/**)",
       "Bash(gh pr merge *)",
       "Bash(git push --force *)",
-      "Bash(git push -f *)"
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease*)",
+      "Bash(git commit --no-verify*)",
+      "Bash(git commit -n *)",
+      "Bash(git config core.hooksPath*)",
+      "Bash(npm publish *)"
     ]
   },
   "hooks": {
@@ -40,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-merge.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh",
             "timeout": 10
           }
         ]

@@ -15,6 +15,7 @@ The reasons are shown to the user and therefore stay in German.
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel
@@ -51,28 +52,68 @@ ALLOWED_ROUTES: dict[Category, frozenset[DisposalRoute]] = {
     ),
 }
 
-# The household-bin exceptions the city's waste guide names. Matched exactly against the city's
-# entry, never against model text: "Dispersionsfarbe nicht getrocknet" must not qualify.
-# Not here on purpose: "Kleber" (one entry for liquid and dried glue; a photo cannot tell).
+
+@dataclass(frozen=True)
+class BinException:
+    """A household bin the city allows for one hazardous kind of item, under a condition.
+
+    Three locks, because the citation alone is chosen by the model: the city's entry must match
+    exactly, the recognised item must name this kind (`item`) and no other (`not_item`), and the
+    user confirms what a photo cannot show (`question`).
+    """
+
+    route: DisposalRoute
+    item: str
+    not_item: str
+    question: str
+
+
+_NOT_EMULSION = r"lack|lasur|spray|\böl"
+_NOT_FILAMENT = r"led|energiespar|leuchtstoff|röhre"
+
+# Matched exactly against the city's entry, never against model text: "Dispersionsfarbe nicht
+# getrocknet" must not qualify. Not here on purpose: "Kleber" (one entry for liquid and dried
+# glue; a photo cannot tell).
 DRIED_EMULSION_PAINT = "Dispersionsfarbe getrocknet"
-HOUSEHOLD_BIN_EXCEPTIONS: dict[tuple[Category, str], DisposalRoute] = {
-    (Category.PAINT_CHEMICAL, DRIED_EMULSION_PAINT): R.RESIDUAL_WASTE_BIN,
-    (Category.PAINT_CHEMICAL, "Dispersionsfarbeimer, restentleert"): R.YELLOW_BAG,
-    (Category.LIGHTING, "Glühlampen"): R.RESIDUAL_WASTE_BIN,
-    (Category.LIGHTING, "Halogenlampen"): R.RESIDUAL_WASTE_BIN,
+HOUSEHOLD_BIN_EXCEPTIONS: dict[tuple[Category, str], BinException] = {
+    (Category.PAINT_CHEMICAL, DRIED_EMULSION_PAINT): BinException(
+        R.RESIDUAL_WASTE_BIN,
+        item=r"dispersion|wandfarbe",
+        not_item=_NOT_EMULSION,
+        question="Ist die Farbe ganz eingetrocknet, ohne flüssigen Rest?",
+    ),
+    (Category.PAINT_CHEMICAL, "Dispersionsfarbeimer, restentleert"): BinException(
+        R.YELLOW_BAG,
+        item=r"eimer",
+        not_item=_NOT_EMULSION,
+        question="Ist der Eimer leer, ohne Farbreste?",
+    ),
+    (Category.LIGHTING, "Glühlampen"): BinException(
+        R.RESIDUAL_WASTE_BIN,
+        item=r"glüh",
+        not_item=_NOT_FILAMENT + r"|halogen",
+        question="Ist es eine Glühbirne, keine LED- oder Energiesparlampe?",
+    ),
+    (Category.LIGHTING, "Halogenlampen"): BinException(
+        R.RESIDUAL_WASTE_BIN,
+        item=r"halogen",
+        not_item=_NOT_FILAMENT,
+        question="Ist es eine Halogenlampe, keine LED- oder Energiesparlampe?",
+    ),
 }
 
 # Hazard signs in an item name or a waste type, independent of the model's category.
 # Errs on the side of "hazardous": a false alarm costs a referral, a miss could cost a fire.
 _HAZARD_WORDS: list[tuple[str, Category]] = [
     (r"akku|batterie|knopfzelle|powerbank", Category.BATTERY),
-    (r"kühl|gefrier|klimager|ölradiator|nachtspeicher", Category.COOLING_HEATING_DEVICE),
+    (r"kühl|gefrier|klimager|ölradiator", Category.COOLING_HEATING_DEVICE),
     (r"lampe|leuchtmittel|leuchtstoff|neonröhre|glühbirne", Category.LIGHTING),
     (
         r"farbe|\black|lasur|chemikal|lösungsmittel|spraydose|kleber|säure|lauge|pestizid",
         Category.PAINT_CHEMICAL,
     ),
-    (r"elektr|ladegerät|netzteil", Category.ELECTRICAL_DEVICE),
+    # Night storage heaters: the city names special disposal companies, not Brandholz.
+    (r"elektr|ladegerät|netzteil|nachtspeicher", Category.ELECTRICAL_DEVICE),
 ]
 
 
@@ -140,6 +181,8 @@ def routes_for(disposal: str) -> frozenset[DisposalRoute]:
 
 class Status(StrEnum):
     APPROVAL_POSSIBLE = "approval_possible"  # the user may approve; nothing happens by itself
+    # Allowed only if the user confirms what the photo cannot show (`question`).
+    CONFIRMATION_NEEDED = "confirmation_needed"
     REFERRAL = "referral"  # to the city's waste advice service
     NEW_PHOTO = "new_photo"  # or a text description
 
@@ -148,6 +191,7 @@ class CheckResult(BaseModel):
     status: Status
     reason: str
     rule: str | None = None  # which rule applied, for evaluation and debugging
+    question: str | None = None  # only with CONFIRMATION_NEEDED, a yes/no question in German
 
 
 def _referral(reason: str, rule: str) -> CheckResult:
@@ -207,6 +251,13 @@ def check(
                 "Beschädigte Akkus, Elektrogeräte und Chemikalien nicht weitergeben.",
                 "no_reuse_of_damaged_hazardous",
             )
+        if hazards and recognition.condition == Condition.UNCLEAR:
+            # Damage the photo does not show is still damage: no guess in favour of reuse.
+            return _referral(
+                "Der Zustand ist auf dem Foto nicht zu erkennen. Akkus, Elektrogeräte und "
+                "Chemikalien so nicht weitergeben.",
+                "no_reuse_of_unclear_hazardous",
+            )
         reason = f"{verb} ist ohne Entsorgungsregel möglich."
         if hazards:
             reason += " Vorher prüfen, ob es sicher funktioniert und nichts ausläuft."
@@ -219,13 +270,10 @@ def check(
     # Rule 1 before the citation rules, so the user learns the actual reason.
     # Hazardous items and electrical devices never go into a household bin, except where the
     # city's own entry says so (HOUSEHOLD_BIN_EXCEPTIONS) and the item has no other hazard.
+    exception: BinException | None = None
     if hazards and route in HOUSEHOLD_BINS:
-        exception = (
-            entry is not None
-            and len(hazards) == 1
-            and HOUSEHOLD_BIN_EXCEPTIONS.get((next(iter(hazards)), entry.waste_type)) == route
-        )
-        if not exception:
+        exception = _bin_exception(recognition, entry, hazards, route)
+        if exception is None:
             return _referral(
                 "Gefahrgut und Elektrogeräte gehören nie in den Hausmüll.",
                 "no_hazardous_in_household_bins",
@@ -262,7 +310,30 @@ def check(
         )
 
     # The reason quotes the city's text, never the model's.
-    return CheckResult(
-        status=Status.APPROVAL_POSSIBLE,
-        reason=f"Laut Abfall-ABC: {entry.waste_type} → {entry.disposal}.",
-    )
+    reason = f"Laut Abfall-ABC: {entry.waste_type} → {entry.disposal}."
+    if exception is not None:
+        return CheckResult(
+            status=Status.CONFIRMATION_NEEDED,
+            reason=reason,
+            rule="household_bin_exception",
+            question=exception.question,
+        )
+    return CheckResult(status=Status.APPROVAL_POSSIBLE, reason=reason)
+
+
+def _bin_exception(
+    recognition: Recognition,
+    entry: WasteEntry | None,
+    hazards: frozenset[Category],
+    route: DisposalRoute,
+) -> BinException | None:
+    """The city's exception for this item and bin, if all its locks hold."""
+    if entry is None or len(hazards) != 1:
+        return None
+    exception = HOUSEHOLD_BIN_EXCEPTIONS.get((next(iter(hazards)), entry.waste_type))
+    if exception is None or exception.route != route:
+        return None
+    item = recognition.item.casefold()
+    if not re.search(exception.item, item) or re.search(exception.not_item, item):
+        return None
+    return exception
