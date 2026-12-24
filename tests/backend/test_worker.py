@@ -8,6 +8,7 @@ from fakes import FakeS3, client_error
 from PIL import Image
 
 from minus_eins.api import AnalysisStatus
+from minus_eins.backend import telemetry
 from minus_eins.backend.jobs import Conflict, MemoryJobStore, new_job
 from minus_eins.backend.photos import PhotoBucket, PhotoMissing, photo_key
 from minus_eins.backend.worker import GuideOutdated, Proposed, Worker, run
@@ -205,8 +206,10 @@ def test_log_line_has_metrics_and_nothing_personal(s, capsys):
     assert line["CostUsd"] == pytest.approx((3000 * 0.3 + 150 * 2.5) / 1e6)
     assert "Müller" not in out and OWNER not in out and JOB not in out
     directive = line["_aws"]["CloudWatchMetrics"][0]
-    assert directive["Namespace"] == "MinusEins"
-    assert ["Function"] in directive["Dimensions"]  # the cost alarm watches this one
+    # The cost alarm (infra/stack.py) watches exactly this: namespace, dimension, value.
+    assert directive["Namespace"] == telemetry.NAMESPACE
+    assert ["Function"] in directive["Dimensions"]
+    assert line["Function"] == telemetry.ANALYSIS
 
 
 def test_failure_log_names_the_error_type_not_the_message(s, capsys):

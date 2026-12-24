@@ -1,4 +1,4 @@
-"""DynamoDB store, failure destination, cost brake and the order of the limits."""
+"""DynamoDB store, failure destination and the order of the limits."""
 
 import re
 from pathlib import Path
@@ -9,7 +9,7 @@ from builders import OTHER, OWNER, analysis
 from fakes import FakeDynamo
 
 from minus_eins.api import AnalysisStatus, ApiError
-from minus_eins.backend import brake, failure, limits
+from minus_eins.backend import failure, limits
 from minus_eins.backend.jobs import Conflict, DynamoJobStore, MemoryJobStore, new_job
 
 JOB = "b" * 32
@@ -131,20 +131,6 @@ def test_malformed_record_is_ignored():
     jobs = MemoryJobStore()
     failure.handle(jobs, {"requestPayload": {"owner": OWNER, "id": "../x"}})
     failure.handle(jobs, {})
-
-
-# --- Cost brake --------------------------------------------------------------------------------
-
-
-def test_brake_sets_reserved_concurrency_to_zero():
-    calls: list[dict[str, Any]] = []
-
-    class Lambda:
-        def put_function_concurrency(self, **kwargs: Any) -> None:
-            calls.append(kwargs)
-
-    brake.apply(Lambda(), "analysis")
-    assert calls == [{"FunctionName": "analysis", "ReservedConcurrentExecutions": 0}]
 
 
 # --- Limits ------------------------------------------------------------------------------------

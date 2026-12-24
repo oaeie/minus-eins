@@ -85,7 +85,7 @@ def run(worker: Worker, event: dict[str, Any]) -> None:
         failure = _failure(error)
         _store(lambda: worker.jobs.fail(owner, job_id, failure))
         telemetry.analysis_finished(
-            function="analysis",
+            function=telemetry.ANALYSIS,
             outcome="failed",
             milliseconds=_ms(started),
             input_tokens=usage.input_tokens,
@@ -96,7 +96,7 @@ def run(worker: Worker, event: dict[str, Any]) -> None:
         return
     _store(lambda: worker.jobs.finish(owner, job_id, analysis))
     telemetry.analysis_finished(
-        function="analysis",
+        function=telemetry.ANALYSIS,
         outcome=analysis.check.status.value,
         milliseconds=_ms(started),
         input_tokens=usage.input_tokens,

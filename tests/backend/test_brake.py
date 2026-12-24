@@ -1,4 +1,4 @@
-"""Releasing the cost brake: both locks undone, alarms re-armed, nothing else touched."""
+"""Cost brake: applying it, and releasing it (both locks undone, alarms re-armed)."""
 
 from typing import Any
 
@@ -64,6 +64,17 @@ class Alarms:
 
 
 TOKENS, ANALYSES = brake.ALARMS
+
+
+def test_brake_sets_reserved_concurrency_to_zero():
+    calls: list[dict[str, Any]] = []
+
+    class Lambda:
+        def put_function_concurrency(self, **kwargs: Any) -> None:
+            calls.append(kwargs)
+
+    brake.apply(Lambda(), "analysis")
+    assert calls == [{"FunctionName": "analysis", "ReservedConcurrentExecutions": 0}]
 
 
 def run(lam: Lambda, budgets: Budgets, alarms: Alarms) -> list[str]:

@@ -19,7 +19,7 @@ import pulumi
 import pulumi_aws as aws
 import pulumi_aws_native as aws_native
 
-from minus_eins.backend import brake, limits
+from minus_eins.backend import brake, limits, telemetry
 from minus_eins.backend.photos import UPLOAD_PREFIX
 
 EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0"
@@ -27,7 +27,6 @@ EMBEDDING_DIMENSIONS = 1024
 RUNTIME = "python3.14"
 ARCHITECTURE = "arm64"  # Graviton: cheaper per millisecond than x86
 LOG_RETENTION_DAYS = 14
-NAMESPACE = "MinusEins"
 MAX_ACTIONS_PER_BUDGET = 10  # AWS Budgets quota
 
 
@@ -807,9 +806,9 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
     aws.cloudwatch.MetricAlarm(
         "tokens-per-hour",
         name=tokens_alarm,  # fixed, so `minus-eins release-brake` finds it
-        namespace=NAMESPACE,
+        namespace=telemetry.NAMESPACE,
         metric_name="InputTokens",
-        dimensions={"Function": "analysis"},
+        dimensions={"Function": telemetry.ANALYSIS},
         statistic="Sum",
         period=3600,
         evaluation_periods=1,

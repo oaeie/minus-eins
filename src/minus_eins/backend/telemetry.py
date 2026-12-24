@@ -11,6 +11,8 @@ import time
 from typing import TextIO
 
 NAMESPACE = "MinusEins"
+# Value of the "Function" dimension; the cost alarm in infra/stack.py filters on it.
+ANALYSIS = "analysis"
 
 
 def analysis_finished(

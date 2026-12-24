@@ -8,6 +8,7 @@ from typing import Any
 
 import pulumi
 import pytest
+from pulumi.runtime import rpc
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "infra"))
 
@@ -242,10 +243,11 @@ def test_logs_are_kept_14_days(stack_resources):
     assert {inputs["retentionInDays"] for _, inputs in groups} == {14}
 
 
-def test_only_eu_model_and_eu_region_in_the_environment(stack_resources):
+def test_analysis_gets_the_eu_model_and_the_published_guardrail_version(stack_resources):
     env = lambdas(stack_resources)["minus-eins-analysis"]["environment"]["variables"]
     assert env["MODEL_ID"].startswith("eu.")
-    assert env["GUARDRAIL_VERSION"] == "1"  # a fixed version, never DRAFT
+    # The version the stack published, not the string "DRAFT" (the mocks answer "1").
+    assert env["GUARDRAIL_VERSION"] == "1"
 
 
 def test_no_account_number_or_mail_in_the_program():
@@ -440,27 +442,85 @@ def test_names_the_release_command_relies_on(stack_resources):
     assert brake.ANALYSIS_FUNCTION in lambdas(stack_resources)
 
 
-def test_stack_configuration_requires_an_alert_mail():
-    text = (Path(__file__).parent.parent.parent / "infra" / "__main__.py").read_text()
-    assert 'config.require_secret("alertEmail")' in text
+def run_entry_point(config: dict[str, str], package: Path) -> Resources:
+    """Runs infra/__main__.py as `pulumi up` would, with this stack configuration."""
+    import runpy
+
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        mocks = Mocks()
+        pulumi.runtime.set_mocks(mocks, project="minus-eins", stack="test", preview=False)
+        pulumi.runtime.set_all_config(
+            {"minus-eins:lambdaPackage": str(package), **config}, secret_keys=[]
+        )
+
+        @pulumi.runtime.test
+        def run() -> None:
+            runpy.run_path(str(Path(__file__).parent.parent.parent / "infra" / "__main__.py"))
+
+        run()
+        return mocks.resources
+    finally:
+        pulumi.runtime.set_all_config({}, secret_keys=[])
+        asyncio.set_event_loop(None)
+        loop.close()
 
 
-def test_alert_mail_subscribes_to_the_brake_topic(tmp_path):
-    """With a mail in the configuration, the brake topic sends to it."""
-    resources = build_stack(tmp_path, alert_email="alarm@example.org")
+# How the Pulumi runtime marks a secret value on the wire.
+SECRET_SIGNATURE = rpc._special_secret_sig  # noqa: SLF001 - no public name for it
+BASE_CONFIG = {"aws:region": "eu-central-1", "minus-eins:modelId": "eu.amazon.nova-2-lite-v1:0"}
+
+
+def test_deploy_without_alert_mail_stops(tmp_path):
+    with pytest.raises(pulumi.ConfigMissingError, match="alertEmail"):
+        run_entry_point(BASE_CONFIG, tmp_path)
+
+
+def test_deploy_with_alert_mail_and_steps_from_the_configuration(tmp_path):
+    config = {
+        **BASE_CONFIG,
+        "minus-eins:alertEmail": "alarm@example.org",
+        "minus-eins:brakeSteps": "[100, 150]",
+    }
+    resources = run_entry_point(config, tmp_path)
     mail = one(resources, "aws:sns/topicSubscription:TopicSubscription", "cost-brake-mail")
-    assert (mail["protocol"], mail["endpoint"]) == ("email", "alarm@example.org")
+    # Pulumi keeps it a secret: encrypted in the state, masked in every output.
+    endpoint = mail["endpoint"]
+    assert isinstance(endpoint, dict) and endpoint["value"] == "alarm@example.org"
+    assert SECRET_SIGNATURE in endpoint.values()
+    steps = sorted(
+        a["actionThreshold"]["actionThresholdValue"]
+        for _, a in of_type(resources, "aws:budgets/budgetAction:BudgetAction")
+    )
+    assert steps == [100, 150]
 
 
-def test_alarms_and_budget_pull_the_brake(stack_resources):
-    alarms = of_type(stack_resources, "aws:cloudwatch/metricAlarm:MetricAlarm")
-    assert {name for name, _ in alarms} == {"tokens-per-hour", "analyses-per-hour"}
-    tokens = dict(alarms)["tokens-per-hour"]
-    assert (tokens["namespace"], tokens["dimensions"]) == ("MinusEins", {"Function": "analysis"})
+def test_alarms_and_budget_reach_the_brake(stack_resources):
+    """The whole chain: alarm or budget → topic → brake Lambda. A broken link stops nothing."""
+    from minus_eins.backend import telemetry
+
+    topic_arn = one(stack_resources, "aws:sns/topic:Topic", "cost-brake")
+    topic = f"arn:aws:mock:eu-central-1:{ACCOUNT}:aws:sns/topic:Topic/cost-brake"
+    assert topic_arn is not None
+    alarms = dict(of_type(stack_resources, "aws:cloudwatch/metricAlarm:MetricAlarm"))
+    for alarm in alarms.values():
+        assert alarm["alarmActions"] == [topic]
+    # Same namespace, dimension and value the analysis writes (see test_worker).
+    tokens = alarms["tokens-per-hour"]
+    assert (tokens["namespace"], tokens["dimensions"]) == (
+        telemetry.NAMESPACE,
+        {"Function": telemetry.ANALYSIS},
+    )
+    assert alarms["analyses-per-hour"]["dimensions"] == {"FunctionName": "minus-eins-analysis"}
     budget = one(stack_resources, "aws:budgets/budget:Budget", "monthly")
-    assert budget["name"] != "minus-eins"  # the budget of stage 1 stays untouched
-    action = one(stack_resources, "aws:budgets/budgetAction:BudgetAction", "deny-bedrock-at-100")
-    assert action["actionType"] == "APPLY_IAM_POLICY"
+    assert {t for n in budget["notifications"] for t in n["subscriberSnsTopicArns"]} == {topic}
+    subscription = one(
+        stack_resources, "aws:sns/topicSubscription:TopicSubscription", "cost-brake-lambda"
+    )
+    assert subscription["topic"] == topic
+    assert subscription["endpoint"].endswith("minus-eins-brake")
+    assert subscription["protocol"] == "lambda"
 
 
 def test_budget_denies_bedrock_in_steps(stack_resources):

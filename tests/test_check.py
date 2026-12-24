@@ -156,15 +156,12 @@ def test_hazardous_never_into_household_bins(category, route):
     assert result.rule == "no_hazardous_in_household_bins"
 
 
-@pytest.mark.parametrize("route", sorted(HOUSEHOLD_BINS))
-def test_toy_with_battery_never_into_household_bins(route):
-    result = check(recognition(Category.TOY, battery=True), dispose(route), GUIDE)
-    assert result.status == Status.REFERRAL
-
-
 @pytest.mark.parametrize("category", [c for c in Category if c not in HAZARDOUS_CATEGORIES])
-def test_any_category_with_battery_never_into_household_bins(category):
-    result = check(recognition(category, battery=True), dispose(R.RESIDUAL_WASTE_BIN), GUIDE)
+@pytest.mark.parametrize("route", sorted(HOUSEHOLD_BINS))
+def test_any_category_with_battery_never_into_household_bins(category, route):
+    """A toy, a lamp shade, a jacket with heating: the battery decides, not the category."""
+    result = check(recognition(category, battery=True), dispose(route), GUIDE)
+    assert result.status == Status.REFERRAL
     assert result.rule == "no_hazardous_in_household_bins"
 
 
@@ -233,12 +230,6 @@ def test_emulsion_paint_exception_only_for_paint(category):
         GUIDE,
     )
     assert result.rule == "no_hazardous_in_household_bins"
-
-
-@pytest.mark.parametrize("route", [R.RECYCLING_CENTER, R.HAZARDOUS_WASTE_COLLECTION, R.RETAILER])
-def test_hazardous_outside_household_bins_allowed(route):
-    result = check(recognition(Category.BATTERY), dispose(route), GUIDE)
-    assert result.status == Status.APPROVAL_POSSIBLE
 
 
 def test_harmless_item_may_go_into_residual_waste():
@@ -669,11 +660,6 @@ def test_several_items_ask_for_one_photo_each():
     assert result.rule == "multiple_items"
 
 
-def test_every_result_has_a_reason():
-    result = check(recognition(Category.BATTERY), dispose(R.RESIDUAL_WASTE_BIN), GUIDE)
-    assert len(result.reason) > 10
-
-
 # The whole input space instead of samples: every combination checked against the invariants.
 
 
@@ -694,7 +680,9 @@ def test_invariants_hold_for_every_combination():
         rec = recognition(category, battery, confidence)
         result = check(rec, dispose(route, waste_type), GUIDE)
         checked += 1
-        if result.status != Status.APPROVAL_POSSIBLE:
+        assert len(result.reason) > 10, (category, battery, route, waste_type)
+        # A question can be approved in the app as well: it must obey the same rules.
+        if result.status not in (Status.APPROVAL_POSSIBLE, Status.CONFIRMATION_NEEDED):
             continue
         approvals[category] += 1
         case = (category, battery, route, waste_type)
