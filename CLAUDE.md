@@ -20,7 +20,7 @@ Demo-App für Amazon Bedrock (Bilderkennung, RAG, Agent, Guardrails) am Beispiel
 
 - Eine Etappe gilt erst als abgeschlossen, wenn „Fertig, wenn“ erfüllt ist. Was nicht von ihrem Ergebnis abhängt und kein AWS braucht, darf aus späteren Etappen vorgezogen werden.
 - Punkte unter „Entscheiden und abnehmen“ nicht allein entscheiden. Optionen mit Empfehlung nennen, dann die Entscheidung abwarten.
-- Python 3.12+, Typannotationen überall. Code auf Englisch: Bezeichner, Kommentare, Tests, Enum-Werte, CSV-Spalten, Befehle. Deutsch bleiben Texte für Nutzer, Prompt-Texte, Doku, Commit-Nachrichten und die Texte aus dem Abfall-ABC.
+- Python 3.14 (lokal, CI und Lambda), Typannotationen überall. Code auf Englisch: Bezeichner, Kommentare, Tests, Enum-Werte, CSV-Spalten, Befehle. Deutsch bleiben Texte für Nutzer, Prompt-Texte, Doku, Commit-Nachrichten und die Texte aus dem Abfall-ABC.
 - Tests rufen nie AWS auf. Der Bedrock-Client wird als Parameter übergeben und im Test ersetzt.
 - Modell-ID, Region und Preise kommen aus `.env`, nie aus dem Code.
 - Nach jeder Änderung an Prompt, Schema oder Modell: `evaluate` laufen lassen (Skill `/messen`) und vorher/nachher vergleichen.

@@ -52,3 +52,5 @@ Eine Zeile pro Entscheidung mit echter Alternative.
 | 2026-12-24 | Die API läuft über CloudFront unter `/api` | eigene Adresse für die API | eine Herkunft: CSP und CORS bleiben einfach |
 | 2026-12-24 | Die Analyse löscht das Foto direkt nach dem Lesen; die Lifecycle-Regel bleibt als zweite Sicherung | nur Lifecycle nach einem Tag | nach der Analyse braucht niemand das Foto |
 | 2026-12-24 | Beim Neuladen des Abfall-ABC stoppt jeder Wegfall, bis `--accept-removals` ihn bestätigt | nur anzeigen | eine still verschwundene Regel fällt sonst erst in der Messung auf |
+| 2026-12-24 | Python 3.14 lokal, in der CI und auf Lambda | 3.12 | eine Version überall; Lambda unterstützt 3.14 bis 2030, alle Pakete haben Wheels dafür |
+| 2026-12-24 | Rollen für Bedrock und Budgets nur mit `aws:SourceAccount` und `aws:SourceArn`; Lambda-Rollen ohne Bedingung | überall nur `aws:SourceAccount` | so zeigt es die AWS-Doku je Dienst; die Budget-Rolle darf nur die Bedrock-Sperre anhängen |

@@ -2,7 +2,7 @@
 name = "minus-eins"
 version = "0.1.0"
 description = "Jeden Tag ein Gegenstand weniger"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "boto3[crt]>=1.40",
     "pillow>=11",
@@ -57,5 +57,5 @@ filterwarnings = [
 [tool.pyright]
 include = ["src", "tests", "infra"]
 extraPaths = ["infra"]
-pythonVersion = "3.12"
+pythonVersion = "3.14"
 typeCheckingMode = "standard"

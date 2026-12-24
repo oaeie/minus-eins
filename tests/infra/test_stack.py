@@ -307,10 +307,52 @@ def test_brake_may_only_throttle_the_analysis(stack_resources):
     assert brake[1]["Resource"][0].endswith(":function:minus-eins-analysis")
 
 
-def test_roles_trust_only_their_service_in_this_account(stack_resources):
-    for name, inputs in of_type(stack_resources, "aws:iam/role:Role"):
-        trust = statements(inputs["assumeRolePolicy"])[0]
-        assert trust["Condition"] == {"StringEquals": {"aws:SourceAccount": ACCOUNT}}, name
+def trust_of(stack_resources) -> dict[str, dict[str, Any]]:
+    return {
+        name: statements(inputs["assumeRolePolicy"])[0]
+        for name, inputs in of_type(stack_resources, "aws:iam/role:Role")
+    }
+
+
+def test_lambda_roles_trust_only_lambda(stack_resources):
+    trusts = trust_of(stack_resources)
+    lambda_roles = [
+        n for n, t in trusts.items() if t["Principal"]["Service"] == "lambda.amazonaws.com"
+    ]
+    assert len(lambda_roles) == 4
+    for name in lambda_roles:
+        assert trusts[name]["Action"] == "sts:AssumeRole", name
+
+
+@pytest.mark.parametrize(
+    ("role", "source"),
+    [
+        ("knowledge-base-role", f"arn:aws:bedrock:eu-central-1:{ACCOUNT}:knowledge-base/*"),
+        ("budget-action-role", f"arn:aws:budgets::{ACCOUNT}:budget/minus-eins-brake"),
+    ],
+)
+def test_service_roles_only_for_our_resources(stack_resources, role, source):
+    """Confused deputy: another account's knowledge base or budget cannot use the role."""
+    assert trust_of(stack_resources)[role]["Condition"] == {
+        "StringEquals": {"aws:SourceAccount": ACCOUNT},
+        "ArnLike": {"aws:SourceArn": source},
+    }
+
+
+def test_budget_role_may_attach_only_the_bedrock_deny(stack_resources):
+    """Otherwise it could attach AdministratorAccess to the analysis role."""
+    (statement,) = role_policies(stack_resources)["budget-action-access"]
+    deny_arn = statement["Condition"]["ArnEquals"]["iam:PolicyARN"]
+    assert deny_arn.endswith("/deny-bedrock")
+    assert statement["Resource"][0].endswith("/analysis-role")
+
+
+def test_knowledge_base_reads_only_our_documents(stack_resources):
+    kb = role_policies(stack_resources)["knowledge-base-access"]
+    s3 = [s for s in kb if s["Action"][0].startswith("s3:")]
+    assert len(s3) == 2
+    for statement in s3:
+        assert statement["Condition"] == {"StringEquals": {"aws:ResourceAccount": ACCOUNT}}
 
 
 # --- API, app, identity ------------------------------------------------------------------------

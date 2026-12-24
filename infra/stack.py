@@ -24,7 +24,7 @@ from minus_eins.backend.photos import UPLOAD_PREFIX
 
 EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0"
 EMBEDDING_DIMENSIONS = 1024
-RUNTIME = "python3.12"
+RUNTIME = "python3.14"
 ARCHITECTURE = "arm64"  # Graviton: cheaper per millisecond than x86
 LOG_RETENTION_DAYS = 14
 NAMESPACE = "MinusEins"
@@ -70,19 +70,35 @@ def allow(actions: list[str], resources: list[Any], **condition: Any) -> dict[st
     return statement
 
 
-def service_role(name: str, service: str, account: pulumi.Input[str]) -> aws.iam.Role:
-    """A role only this AWS service may assume, and only for this account (confused deputy)."""
-    trust = pulumi.Output.from_input(account).apply(
-        lambda acct: policy(
-            {
-                "Effect": "Allow",
-                "Principal": {"Service": service},
-                "Action": "sts:AssumeRole",
-                "Condition": {"StringEquals": {"aws:SourceAccount": acct}},
-            }
-        )
+def service_role(
+    name: str,
+    service: str,
+    account: pulumi.Input[str] | None = None,
+    source_arn: pulumi.Input[str] | None = None,
+) -> aws.iam.Role:
+    """A role only this AWS service may assume.
+
+    With `account` and `source_arn`: only for this account and these resources (confused
+    deputy), as the Bedrock and Budgets docs show it. Lambda execution roles stay without
+    conditions, exactly as the Lambda docs show them: there they would only risk that Lambda
+    can no longer assume the role, because a function's role is already bound to it.
+    """
+    statement: dict[str, Any] = {
+        "Effect": "Allow",
+        "Principal": {"Service": service},
+        "Action": "sts:AssumeRole",
+    }
+    if account is not None and source_arn is not None:
+        statement["Condition"] = {
+            "StringEquals": {"aws:SourceAccount": account},
+            "ArnLike": {"aws:SourceArn": source_arn},
+        }
+    return aws.iam.Role(
+        name,
+        assume_role_policy=pulumi.Output.json_dumps(
+            {"Version": "2012-10-17", "Statement": [statement]}
+        ),
     )
-    return aws.iam.Role(name, assume_role_policy=trust)
 
 
 def private_bucket(name: str, *, expire_days: int | None = None) -> aws.s3.Bucket:
@@ -265,7 +281,12 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
         ),
     )
     embedding_arn = f"arn:aws:bedrock:{region}::foundation-model/{EMBEDDING_MODEL}"
-    kb_role = service_role("knowledge-base-role", "bedrock.amazonaws.com", account)
+    kb_role = service_role(
+        "knowledge-base-role",
+        "bedrock.amazonaws.com",
+        account,
+        pulumi.Output.concat("arn:aws:bedrock:", region, ":", account, ":knowledge-base/*"),
+    )
     aws.iam.RolePolicy(
         "knowledge-base-access",
         role=kb_role.id,
@@ -274,8 +295,17 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
                 "Version": "2012-10-17",
                 "Statement": [
                     allow(["bedrock:InvokeModel"], [embedding_arn]),
-                    allow(["s3:ListBucket"], [documents.arn]),
-                    allow(["s3:GetObject"], [pulumi.Output.concat(documents.arn, "/*")]),
+                    # Only our own bucket, even if a bucket of that name changes hands.
+                    allow(
+                        ["s3:ListBucket"],
+                        [documents.arn],
+                        StringEquals={"aws:ResourceAccount": account},
+                    ),
+                    allow(
+                        ["s3:GetObject"],
+                        [pulumi.Output.concat(documents.arn, "/*")],
+                        StringEquals={"aws:ResourceAccount": account},
+                    ),
                     allow(
                         [
                             "s3vectors:PutVectors",
@@ -388,7 +418,7 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
         kind: f"minus-eins-{kind}" for kind in ("api", "analysis", "analysis-failure", "brake")
     }
     groups = {kind: log_group(name) for kind, name in names.items()}
-    roles = {kind: service_role(f"{kind}-role", "lambda.amazonaws.com", account) for kind in names}
+    roles = {kind: service_role(f"{kind}-role", "lambda.amazonaws.com") for kind in names}
     function_arn = {
         kind: pulumi.Output.concat("arn:aws:lambda:", region, ":", account, ":function:", name)
         for kind, name in names.items()
@@ -811,7 +841,12 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
         "deny-bedrock",
         policy=policy({"Effect": "Deny", "Action": ["bedrock:*"], "Resource": "*"}),
     )
-    budget_role = service_role("budget-action-role", "budgets.amazonaws.com", account)
+    budget_role = service_role(
+        "budget-action-role",
+        "budgets.amazonaws.com",
+        account,
+        pulumi.Output.concat("arn:aws:budgets::", account, ":budget/minus-eins-brake"),
+    )
     aws.iam.RolePolicy(
         "budget-action-access",
         role=budget_role.id,
@@ -819,7 +854,13 @@ def build(settings: Settings) -> dict[str, pulumi.Output[Any]]:
             {
                 "Version": "2012-10-17",
                 "Statement": [
-                    allow(["iam:AttachRolePolicy", "iam:DetachRolePolicy"], [roles["analysis"].arn])
+                    # Without this condition the role could attach any policy, even
+                    # AdministratorAccess, to the analysis: a way to more rights.
+                    allow(
+                        ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+                        [roles["analysis"].arn],
+                        ArnEquals={"iam:PolicyARN": deny_bedrock.arn},
+                    )
                 ],
             }
         ),
