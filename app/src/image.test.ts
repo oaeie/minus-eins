@@ -1,3 +1,4 @@
+import { PhotoError } from './errors'
 import { MAX_EDGE, preparePhoto, targetSize } from './image'
 
 describe('targetSize', () => {
@@ -62,6 +63,11 @@ describe('preparePhoto', () => {
   it('releases the bitmap', async () => {
     await preparePhoto(new Blob(['raw']))
     expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('a format the browser cannot decode becomes a PhotoError', async () => {
+    createImageBitmap.mockRejectedValueOnce(new DOMException('decode failed', 'InvalidStateError'))
+    await expect(preparePhoto(new Blob(['heic']))).rejects.toBeInstanceOf(PhotoError)
   })
 
   it('fails clearly without a 2D context', async () => {

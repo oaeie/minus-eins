@@ -15,6 +15,6 @@
 **Entscheiden und abnehmen**
 
 - [ ] Kategorien: Welche verwechselt das Modell, und welche brauchst du wirklich?
-- [ ] Zwei Gegenstände auf einem Foto: nachfragen, den größten nehmen oder ablehnen?
+- [x] Zwei Gegenstände auf einem Foto: neues Foto verlangen (Feld `multiple_items`, siehe Entscheidungen)
 
 **Offene Frage:** Warum erzwingt `toolChoice` die Form der Antwort, aber nicht ihre Richtigkeit?

@@ -1,88 +1,43 @@
 import { http, HttpResponse } from 'msw'
-import type { Analysis, UploadTarget } from './types'
+import examples from './examples.json' with { type: 'json' }
+import type { Analysis, AnalysisStarted, AnalysisState, UploadTarget } from './types'
 
 // Mock backend for development and tests. Made-up examples, no call to AWS.
-// The three answers come in turn, so every check status can be seen.
+// The answers come in turn, for a photo as for a description, so every check status can be seen.
 // Texts shown to the user stay German.
 
-export const EXAMPLES: Analysis[] = [
-  {
-    id: 'example-approval',
-    recognition: {
-      item: 'Toaster',
-      category: 'electrical_device',
-      condition: 'used',
-      has_battery: false,
-      confidence: 'high',
-    },
-    proposal: {
-      action: 'dispose',
-      disposal_route: 'recycling_center',
-      citation: {
-        waste_type: 'Elektrokleingeräte',
-        disposal: 'Wertstoffhof',
-        source: 'Abfall-ABC',
-      },
-      reasoning: 'Kleine Elektrogeräte nimmt der Wertstoffhof an.',
-    },
-    check: {
-      status: 'approval_possible',
-      reason: 'Laut Abfall-ABC: Elektrokleingeräte → Wertstoffhof.',
-      rule: null,
-    },
-  },
-  {
-    id: 'example-referral',
-    recognition: {
-      item: 'Akku',
-      category: 'battery',
-      condition: 'damaged',
-      has_battery: true,
-      confidence: 'high',
-    },
-    proposal: {
-      action: 'dispose',
-      disposal_route: 'residual_waste_bin',
-      citation: null,
-      reasoning: 'Ohne Beleg.',
-    },
-    check: {
-      status: 'referral',
-      reason:
-        'Für diesen Gegenstand ist keine passende Regel belegt. Bitte bei der Abfallberatung nachfragen.',
-      rule: 'no_citation',
-    },
-  },
-  {
-    id: 'example-new-photo',
-    recognition: {
-      item: 'unklar',
-      category: 'other',
-      condition: 'unclear',
-      has_battery: false,
-      confidence: 'low',
-    },
-    proposal: { action: 'donate', disposal_route: null, citation: null, reasoning: 'Unklar.' },
-    check: {
-      status: 'new_photo',
-      reason:
-        'Der Gegenstand ist nicht sicher erkannt. Bitte ein neues Foto oder eine kurze Beschreibung.',
-      rule: 'uncertain_recognition',
-    },
-  },
-]
+// The examples live in JSON so the Python tests can check them against `check()`: if a rule or a
+// reason changes there, the app's tests fail instead of testing against stale answers.
+export const EXAMPLES = examples as Analysis[]
 
+// Each analysis answers "pending" once, then its result: so the polling runs in tests and dev too.
 export function handlers(examples: Analysis[] = EXAMPLES) {
   let next = 0
+  const polled = new Set<string>()
   return [
     http.post('/api/upload-target', () =>
-      HttpResponse.json<UploadTarget>({ url: '/mock/upload', key: 'photo-1' }),
+      HttpResponse.json<UploadTarget>({
+        url: '/mock/upload',
+        fields: { key: 'uploads/mock/photo.jpg', policy: 'mock' },
+        upload_id: 'upload-1',
+      }),
     ),
-    http.put('/mock/upload', () => new HttpResponse(null, { status: 200 })),
+    http.post('/mock/upload', () => new HttpResponse(null, { status: 204 })),
     http.post('/api/analysis', () => {
-      const analysis = examples[next % examples.length]
+      const analysis = examples[next % examples.length]!
       next += 1
-      return HttpResponse.json(analysis)
+      return HttpResponse.json<AnalysisStarted>({ id: analysis.id })
+    }),
+    http.get('/api/analysis/:id', ({ params }) => {
+      const id = String(params.id)
+      const analysis = examples.find((example) => example.id === id)
+      if (!analysis) return new HttpResponse(null, { status: 404 })
+      if (!polled.has(id)) {
+        polled.add(id)
+        return HttpResponse.json<AnalysisState>({ id, status: 'pending', retry_after_ms: 100 })
+      }
+      polled.delete(id)
+      return HttpResponse.json<AnalysisState>({ id, status: 'done', analysis })
     }),
     http.post('/api/decision', () => new HttpResponse(null, { status: 204 })),
   ]

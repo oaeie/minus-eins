@@ -35,16 +35,123 @@
       "type": "object"
     },
     "AnalysisRequest": {
+      "description": "Exactly one of both: a photo the server issued the id for, or a description.",
       "properties": {
-        "key": {
-          "title": "Key",
+        "upload_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upload Id"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        }
+      },
+      "title": "AnalysisRequest",
+      "type": "object"
+    },
+    "AnalysisStarted": {
+      "properties": {
+        "id": {
+          "title": "Id",
           "type": "string"
         }
       },
       "required": [
-        "key"
+        "id"
       ],
-      "title": "AnalysisRequest",
+      "title": "AnalysisStarted",
+      "type": "object"
+    },
+    "AnalysisState": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/AnalysisStatus"
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Analysis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApiError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retry_after_ms": {
+          "default": 1000,
+          "maximum": 10000,
+          "minimum": 100,
+          "title": "Retry After Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "AnalysisState",
+      "type": "object"
+    },
+    "AnalysisStatus": {
+      "enum": [
+        "pending",
+        "done",
+        "failed"
+      ],
+      "title": "AnalysisStatus",
+      "type": "string"
+    },
+    "ApiError": {
+      "description": "`retryable`: the same request may succeed later (busy, timeout), so the app offers it.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "retryable"
+      ],
+      "title": "ApiError",
       "type": "object"
     },
     "Category": {
@@ -85,6 +192,18 @@
           ],
           "default": null,
           "title": "Rule"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
         }
       },
       "required": [
@@ -95,17 +214,23 @@
       "type": "object"
     },
     "Citation": {
-      "description": "An entry from the waste guide that a proposal relies on. Text stays in German.",
+      "description": "An entry from the waste guide that a proposal relies on. Text stays in German.\n\nWritten by the model, so `check` only trusts it after looking it up in the real guide.",
       "properties": {
         "waste_type": {
+          "maxLength": 300,
+          "minLength": 1,
           "title": "Waste Type",
           "type": "string"
         },
         "disposal": {
+          "maxLength": 300,
+          "minLength": 1,
           "title": "Disposal",
           "type": "string"
         },
         "source": {
+          "maxLength": 300,
+          "minLength": 1,
           "title": "Source",
           "type": "string"
         }
@@ -163,6 +288,7 @@
         "paper_bin",
         "yellow_bag",
         "recycling_center",
+        "glass_container",
         "hazardous_waste_collection",
         "scrap_metal_collection",
         "landfill_brandholz",
@@ -238,6 +364,11 @@
         },
         "confidence": {
           "$ref": "#/$defs/Confidence"
+        },
+        "multiple_items": {
+          "default": false,
+          "title": "Multiple Items",
+          "type": "boolean"
         }
       },
       "required": [
@@ -253,6 +384,7 @@
     "Status": {
       "enum": [
         "approval_possible",
+        "confirmation_needed",
         "referral",
         "new_photo"
       ],
@@ -260,20 +392,28 @@
       "type": "string"
     },
     "UploadTarget": {
-      "description": "Presigned URL for the direct upload to S3. The photo never passes through the Lambda.",
+      "description": "Presigned POST: `fields` carry the signed policy, e.g. size limit and content type.\nThey are sent first, the file last, as multipart/form-data.",
       "properties": {
         "url": {
           "title": "Url",
           "type": "string"
         },
-        "key": {
-          "title": "Key",
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "object"
+        },
+        "upload_id": {
+          "title": "Upload Id",
           "type": "string"
         }
       },
       "required": [
         "url",
-        "key"
+        "fields",
+        "upload_id"
       ],
       "title": "UploadTarget",
       "type": "object"

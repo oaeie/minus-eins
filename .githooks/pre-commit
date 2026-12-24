@@ -2,15 +2,19 @@
 # Prüft vor jedem Commit, ob etwas Privates dabei ist.
 # Einschalten: git config core.hooksPath .githooks
 
-mail=$(git config user.email)
-case "$mail" in
-  *@users.noreply.github.com) ;;
-  *)
-    echo "Abbruch: Die Commit-Adresse '$mail' wäre öffentlich sichtbar."
-    echo 'Setzen mit: git config user.email "<ID>+<NAME>@users.noreply.github.com"'
-    exit 1
-    ;;
-esac
+# Prüft die Adressen, die wirklich im Commit landen: auch GIT_AUTHOR_EMAIL und
+# GIT_COMMITTER_EMAIL aus der Umgebung, nicht nur user.email aus der Konfiguration.
+for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  mail=$(git var "$who" | sed -n 's/.*<\(.*\)>.*/\1/p')
+  case "$mail" in
+    *@users.noreply.github.com) ;;
+    *)
+      echo "Abbruch: Die Adresse '$mail' ($who) wäre öffentlich sichtbar."
+      echo 'Setzen mit: git config user.email "<ID>+<NAME>@users.noreply.github.com"'
+      exit 1
+      ;;
+  esac
+done
 
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "Abbruch: gitleaks fehlt. Installieren mit: brew install gitleaks"

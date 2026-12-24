@@ -35,7 +35,6 @@ def test_one_document_and_metadata_per_entry(tmp_path):
     assert metadata == {
         "metadataAttributes": {
             "waste_type": "Testabfall, groß & klein",
-            "disposal": "Wertstoffhof",
             "as_of": "2026-12-23",
             "source": "https://beispiel.invalid/abc",
         }
@@ -65,3 +64,23 @@ def test_prompt_text_lists_every_entry_as_one_line():
         "- Öl/Fett: Schadstoffsammlung",
         "- Öl Fett: Restmülltonne",
     ]
+
+
+def test_metadata_fits_the_s3_vectors_limit(tmp_path):
+    """S3 Vectors keeps at most 1 KB of own metadata per vector; more fails the ingestion."""
+    longest = WasteEntry(
+        waste_type="Elektrogroßgeräte (Kühl- und Wärmegeräte nur Metallabfuhr oder Abgabe "
+        "Deponie Brandholz!) " * 2,
+        disposal="x" * 2000,
+        as_of=date(2026, 12, 23),
+    )
+    write_documents([longest], tmp_path, source="https://www.bad-homburg.de/" + "a" * 80)
+    (meta,) = tmp_path.glob("*.metadata.json")
+    compact = json.dumps(json.loads(meta.read_text(encoding="utf-8")), ensure_ascii=False)
+    assert len(compact.encode("utf-8")) < 1024
+
+
+def test_text_holds_no_repeated_source_line(tmp_path):
+    write_documents(ENTRIES, tmp_path, source="https://beispiel.invalid/abc")
+    text = (tmp_path / "testabfall-gross-klein.txt").read_text(encoding="utf-8")
+    assert "Quelle" not in text and "Stand" not in text

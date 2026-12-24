@@ -74,7 +74,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
       - name: Run pytest
-        run: uv run pytest
+        run: uv run pytest -rs # lists skipped tests with their reason
 
   app-lint:
     name: App lint
@@ -209,6 +209,31 @@ jobs:
           tar xzf gitleaks.tgz gitleaks
       - name: Run gitleaks
         run: ./gitleaks git --redact --no-banner --verbose
+
+  # The repository is public: a commit with a private address would publish it for good.
+  # Prints hashes only, never the addresses, because the log is public too.
+  commit-addresses:
+    name: Commit addresses
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check author and committer addresses
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=$(git log --format='%h %ae %ce' "$BASE..$HEAD" \
+            | awk '{ for (i = 2; i <= 3; i++) if ($i !~ /@users\.noreply\.github\.com$/ && $i != "noreply@github.com") { print $1; break } }' \
+            | tr '\n' ' ')
+          if [ -n "$bad" ]; then
+            echo "::error::Commits with a public address (author or committer): $bad"
+            exit 1
+          fi
 
   workflows:
     name: Workflow security

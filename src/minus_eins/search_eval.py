@@ -34,18 +34,30 @@ class SearchReport(BaseModel):
 
     @property
     def hit_rate(self) -> float:
+        """Share of cases with the right rule among the first k (recall@k, target 90 %)."""
         return self.correct / len(self.results) if self.results else 0.0
+
+    @property
+    def mrr(self) -> float:
+        """Mean reciprocal rank: 1.0 means the right rule is always first."""
+        if not self.results:
+            return 0.0
+        return sum(1 / r.rank for r in self.results if r.rank) / len(self.results)
 
 
 def load_search_cases(path: Path) -> list[SearchCase]:
+    """A row without an expected waste type could never be right, so it stops the run."""
+    cases = []
     with path.open(encoding="utf-8-sig", newline="") as file:
-        return [
-            SearchCase(
-                query=row["query"].strip(),
-                expected=[e.strip() for e in row["expected"].split("|") if e.strip()],
-            )
-            for row in csv.DictReader(file, delimiter=";")
-        ]
+        for line, row in enumerate(csv.DictReader(file, delimiter=";"), start=2):
+            query = (row.get("query") or "").strip()
+            expected = [e.strip() for e in (row.get("expected") or "").split("|") if e.strip()]
+            if not query and not expected:
+                continue  # blank line
+            if not query or not expected:
+                raise ValueError(f"{path.name}, Zeile {line}: query und expected nötig")
+            cases.append(SearchCase(query=query, expected=expected))
+    return cases
 
 
 def _rank(case: SearchCase, found: list[str], k: int) -> int | None:
@@ -59,6 +71,8 @@ def _rank(case: SearchCase, found: list[str], k: int) -> int | None:
 def evaluate_search(
     cases: list[SearchCase], search: Callable[[str], list[str]], k: int = 5
 ) -> SearchReport:
+    if k < 1:
+        raise ValueError(f"k muss mindestens 1 sein, nicht {k}")
     results = []
     for case in cases:
         found = search(case.query)
