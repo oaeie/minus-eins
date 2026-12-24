@@ -204,7 +204,9 @@ def test_log_line_has_metrics_and_nothing_personal(s, capsys):
     assert (line["InputTokens"], line["OutputTokens"]) == (3000, 150)
     assert line["CostUsd"] == pytest.approx((3000 * 0.3 + 150 * 2.5) / 1e6)
     assert "Müller" not in out and OWNER not in out and JOB not in out
-    assert line["_aws"]["CloudWatchMetrics"][0]["Namespace"] == "MinusEins"
+    directive = line["_aws"]["CloudWatchMetrics"][0]
+    assert directive["Namespace"] == "MinusEins"
+    assert ["Function"] in directive["Dimensions"]  # the cost alarm watches this one
 
 
 def test_failure_log_names_the_error_type_not_the_message(s, capsys):

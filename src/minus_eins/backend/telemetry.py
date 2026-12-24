@@ -37,7 +37,8 @@ def analysis_finished(
             "CloudWatchMetrics": [
                 {
                     "Namespace": NAMESPACE,
-                    "Dimensions": [["Function", "Outcome"]],
+                    # Per outcome for the dashboard, per function alone for the cost alarm.
+                    "Dimensions": [["Function", "Outcome"], ["Function"]],
                     "Metrics": metrics,
                 }
             ],

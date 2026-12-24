@@ -155,7 +155,7 @@ def test_load_guide_refuses_old_data(tmp_path):
     assert set(load_guide(path, today=date(2025, 6, 1))) == {"Laub"}
 
 
-# --- Reloading: no rule may disappear unnoticed -------------------------------------------
+# --- Reloading: no rule may disappear unnoticed ------------------------------------------------
 
 
 def entry(waste_type: str, disposal: str, as_of: date = AS_OF) -> WasteEntry:

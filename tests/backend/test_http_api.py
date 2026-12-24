@@ -52,7 +52,7 @@ def body(response: dict[str, Any]) -> Any:
     return json.loads(response["body"]) if response["body"] else None
 
 
-# --- Who is calling -------------------------------------------------------------------
+# --- Who is calling ----------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("owner", [None, "", "../../etc", "x" * 200, "a b"])
@@ -70,7 +70,7 @@ def test_answers_are_never_cached(s):
     assert s.call("POST /api/upload-target")["headers"]["cache-control"] == "no-store"
 
 
-# --- Upload target ----------------------------------------------------------------------
+# --- Upload target -----------------------------------------------------------------------------
 
 
 def test_upload_target_puts_the_photo_under_the_callers_folder(s):
@@ -86,7 +86,7 @@ def test_upload_target_puts_the_photo_under_the_callers_folder(s):
     assert target["fields"]["Content-Type"] == "image/jpeg"
 
 
-# --- Start --------------------------------------------------------------------------------
+# --- Start -------------------------------------------------------------------------------------
 
 
 def test_start_with_photo_stores_a_pending_job_and_starts_the_analysis(s):
@@ -130,7 +130,7 @@ def test_oversized_or_binary_body_is_refused(s):
     assert s.started == []
 
 
-# --- State ---------------------------------------------------------------------------------
+# --- State -------------------------------------------------------------------------------------
 
 
 def test_state_of_own_job_shows_no_internal_fields(s):
@@ -155,7 +155,7 @@ def test_malformed_id_answers_like_an_unknown_one(s, job_id):
     assert response["statusCode"] == 404
 
 
-# --- Decision --------------------------------------------------------------------------------
+# --- Decision ----------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("status", [Status.APPROVAL_POSSIBLE, Status.CONFIRMATION_NEEDED])

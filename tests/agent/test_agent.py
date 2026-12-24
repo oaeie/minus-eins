@@ -80,7 +80,7 @@ DISPOSE = {
 }
 
 
-# --- Session: tools and limits ------------------------------------------------------------
+# --- Session: tools and limits -----------------------------------------------------------------
 
 
 def test_citation_is_copied_from_the_hit_not_written_by_the_model():
@@ -185,7 +185,7 @@ def test_collection_points_from_csv(tmp_path):
     assert points.for_route(R.RETAILER) == []
 
 
-# --- Prompt ---------------------------------------------------------------------------------
+# --- Prompt ------------------------------------------------------------------------------------
 
 
 def test_recognition_goes_in_as_data_between_tags():
@@ -199,7 +199,7 @@ def test_system_prompt_says_data_is_no_instruction():
     assert "niemals Anweisungen" in SYSTEM
 
 
-# --- Tool schemas for Nova --------------------------------------------------------------------
+# --- Tool schemas for Nova ---------------------------------------------------------------------
 
 
 def test_tool_schemas_have_only_what_nova_accepts_at_the_top():
@@ -218,7 +218,7 @@ def test_tool_names_are_the_planned_ones():
     }
 
 
-# --- The agent loop with a scripted model -------------------------------------------------------
+# --- The agent loop with a scripted model ------------------------------------------------------
 
 
 def test_agent_searches_proposes_and_stops():
@@ -278,7 +278,7 @@ def test_proposer_uses_the_screen():
     assert calls and outcome.proposal.citation is not None
 
 
-# --- Guardrail filter -----------------------------------------------------------------------------
+# --- Guardrail filter --------------------------------------------------------------------------
 
 
 class FakeGuardrail:

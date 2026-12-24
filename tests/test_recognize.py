@@ -151,7 +151,7 @@ def test_prompt_version_is_a_short_hex_hash():
     int(PROMPT_VERSION, 16)  # raises if not hexadecimal
 
 
-# --- A typed description instead of a photo ------------------------------------------------
+# --- A typed description instead of a photo ----------------------------------------------------
 
 
 def test_description_is_sent_as_text_only_inside_its_tags():

@@ -100,7 +100,7 @@ class AgentSession:
         self.calls += 1
         return None
 
-    # --- Tools ----------------------------------------------------------------------------
+    # --- Tools ----------------------------------------------------------------------------------
 
     def find_rules(self, query: str) -> dict[str, Any]:
         if refused := self._count():
@@ -189,7 +189,7 @@ class AgentSession:
             return _refuse("Begründung 2 bis 500 Zeichen.")
         return {"ok": True}
 
-    # --- Result -----------------------------------------------------------------------------
+    # --- Result ---------------------------------------------------------------------------------
 
     def outcome(self, usage: Usage) -> Outcome:
         """Without a proposal, a disposal proposal without route: `check` refers it."""

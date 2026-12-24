@@ -22,6 +22,11 @@ dev = [
     "ruff>=0.9",
     "zizmor>=1.33.1",
 ]
+infra = [
+    "pulumi>=3.281.0",
+    "pulumi-aws>=7.58.0",
+    "pulumi-aws-native>=1.89.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -33,6 +38,8 @@ packages = ["src/minus_eins"]
 [tool.uv]
 # Ignores releases younger than a week: a hijacked package is usually found and pulled by then.
 exclude-newer = "7 days"
+# `uv sync` installs Pulumi too, so the infrastructure tests run everywhere.
+default-groups = ["dev", "infra"]
 
 [tool.ruff]
 line-length = 100
@@ -42,8 +49,14 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# pulumi-aws warns about its own deprecated resources on import; ours are not among them.
+filterwarnings = [
+    "ignore::DeprecationWarning:pulumi_aws.*",
+    "ignore:There is no current event loop:DeprecationWarning",
+]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "infra"]
+extraPaths = ["infra"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"

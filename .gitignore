@@ -30,3 +30,6 @@ __pycache__/
 .pulumi/
 node_modules/
 .DS_Store
+
+# Lambda package (infra/build-lambda.sh)
+build/

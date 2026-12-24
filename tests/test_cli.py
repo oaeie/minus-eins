@@ -164,7 +164,7 @@ def test_unreadable_photo_ends_with_a_clear_message(monkeypatch, in_empty_folder
         cli.main()
 
 
-# --- fetch-waste-guide: a reload shows what changes and keeps removed rules safe ----------
+# --- fetch-waste-guide: a reload shows what changes and keeps removed rules safe ---------------
 
 
 def _fetched(monkeypatch: pytest.MonkeyPatch, *waste_types: str) -> None:

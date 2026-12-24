@@ -22,4 +22,6 @@
 - [ ] `check.py` Zeile für Zeile abnehmen: Hier passieren die gefährlichen Fehler
 - [ ] Wann soll der Agent nachfragen, wann an die Abfallberatung verweisen?
 
+**Ohne AWS vorbereitet:** Tools, Grenzen und Strands-Adapter (`agent/`), Zitat aus dem Treffer per `document_id` und Prüfung gegen die Treffer (`check(..., retrieved=...)`), Erkennung als Daten in `<erkennung>`, `ApplyGuardrail` für Suchtreffer, Guardrail im Pulumi-Programm. Getestet mit einem Skript-Modell; Messung und Angriffstests brauchen Bedrock.
+
 **Offene Frage:** Welche Fehler fängt der Guardrail, welche nur `check.py`?

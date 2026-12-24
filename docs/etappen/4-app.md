@@ -26,4 +26,17 @@
 - [ ] IAM-Policy der Lambda abnehmen: Wofür braucht sie jedes einzelne Recht?
 - [x] Wie soll sich „Weg“ anfühlen? Sichtbares „Weg damit!“ mit Häkchen, der Zähler springt (ruhig bei reduzierter Bewegung)
 
+**Ohne AWS vorbereitet:** Lambdas in `backend/`, Pulumi-Programm in `infra/stack.py`, Paket mit `infra/build-lambda.sh`. Noch nicht gebaut: Anmeldung der App bei Cognito (ohne Token antwortet die API mit 401), `connect-src` der Meta-CSP der App für den S3-Upload, Zähler der Gegenstände im Backend.
+
+**Deploy (kostet Geld, erst nach Freigabe):**
+
+1. `uv run minus-eins fetch-waste-guide` und `uv run minus-eins documents`
+2. `data/collection-points.csv` aus den Seiten der Stadt füllen, Spalten `name;route;address;opening_hours;as_of`
+3. `infra/build-lambda.sh`
+4. `pulumi stack init dev`, dann `pulumi config set aws:region eu-central-1` und `pulumi config set minus-eins:modelId eu.amazon.nova-2-lite-v1:0`; E-Mail für Alarme mit `pulumi config set --secret minus-eins:alertEmail …`
+5. `pulumi preview`, danach `pulumi up`
+6. Dokumente nach `documents_bucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `knowledge_base_id` und `data_source_id` aus `pulumi stack output`
+7. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
+8. Bremse lösen, falls sie gezogen wurde: `aws lambda delete-function-concurrency --function-name minus-eins-analysis`
+
 **Offene Frage:** Was passiert, wenn Bedrock gerade drosselt?

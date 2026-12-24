@@ -90,7 +90,7 @@ def test_other_dynamo_errors_are_not_hidden():
         created(DynamoJobStore(Broken(), "t"))
 
 
-# --- On-failure destination ----------------------------------------------------------------------
+# --- On-failure destination --------------------------------------------------------------------
 
 
 def record(message: str, owner: str = OWNER, job_id: str = JOB) -> dict[str, Any]:
@@ -133,7 +133,7 @@ def test_malformed_record_is_ignored():
     failure.handle(jobs, {})
 
 
-# --- Cost brake ----------------------------------------------------------------------------------
+# --- Cost brake --------------------------------------------------------------------------------
 
 
 def test_brake_sets_reserved_concurrency_to_zero():
@@ -147,7 +147,7 @@ def test_brake_sets_reserved_concurrency_to_zero():
     assert calls == [{"FunctionName": "analysis", "ReservedConcurrentExecutions": 0}]
 
 
-# --- Limits --------------------------------------------------------------------------------------
+# --- Limits ------------------------------------------------------------------------------------
 
 
 def test_waits_are_in_order():

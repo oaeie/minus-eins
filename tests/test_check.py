@@ -815,7 +815,7 @@ def test_every_real_disposal_text_has_a_route_or_is_a_known_referral():
     assert missing == []
 
 
-# --- Stage 3: the citation must be among the hits search returned (decision 2026-12-24) ----
+# --- Stage 3: the citation must be among the hits search returned (decision 2026-12-24) --------
 
 
 def test_citation_among_the_hits_passes():

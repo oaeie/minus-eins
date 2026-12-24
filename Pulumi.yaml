@@ -1,0 +1,7 @@
+name: minus-eins
+description: Minus Eins auf AWS (Frankfurt). Stack-Konfiguration in Pulumi.<stack>.yaml, nicht in Git.
+runtime:
+  name: python
+  options:
+    toolchain: uv
+main: infra/

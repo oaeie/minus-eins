@@ -149,7 +149,7 @@ def build_worker(
     )
 
 
-# --- Handlers: what Lambda calls ----------------------------------------------------------
+# --- Handlers: what Lambda calls ---------------------------------------------------------------
 
 
 def _boto3_client(*args: Any, **kwargs: Any) -> Any:

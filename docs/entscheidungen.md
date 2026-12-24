@@ -45,3 +45,10 @@ Eine Zeile pro Entscheidung mit echter Alternative.
 | 2026-12-24 | Ein Hook für Bash sperrt Merges, das Überspringen der Git-Hooks, `core.hooksPath`, jeden Force-Push und Schreibzugriffe über `gh api`; seltene gh-Befehle fragen nach; ohne jq wird alles gesperrt | nur Deny-Regeln | Deny-Regeln greifen nur bei genau einer Schreibweise; eine Prüfung, die nicht lesen kann, darf nicht durchlassen |
 | 2026-12-24 | uv nimmt nur Releases, die älter als 7 Tage sind (`exclude-newer`) | immer das Neueste | ein gekapertes Paket ist meist binnen Tagen entdeckt und zurückgezogen |
 | 2026-12-24 | CI prüft, dass jeder Commit eines PRs nur Noreply-Adressen trägt; nur Hashes im Log | nur der lokale Hook | der lokale Hook lässt sich abschalten, die CI nicht |
+| 2026-12-24 | Kostenbremse technisch: Budget und Alarm melden an SNS, eine kleine Lambda setzt die Reserved Concurrency der Analyse auf 0; zusätzlich verbietet eine Budget Action der Analyse-Rolle Bedrock | Budget Action direkt auf die Lambda | Budget Actions kennen nur IAM-Policy, SCP und EC2/RDS |
+| 2026-12-24 | Reserved Concurrency der Analyse nur auf Wunsch (Stack-Konfiguration) | fest reservieren | Reservieren geht nur, wenn 100 Einheiten im Konto frei bleiben; neue Konten haben oft nur 10. Auf 0 setzen geht immer |
+| 2026-12-24 | Tools des Agenten laufen nacheinander | gleichzeitig (Standard in Strands) | gleichzeitig sehen alle Hooks einer Runde denselben Zähler, die Obergrenze greift dann nicht |
+| 2026-12-24 | Lambda-Code liegt in S3, jede Funktion nutzt eine feste Objektversion | direkter Upload | gepackt 47 MB, die Grenze für den direkten Upload liegt bei 50 MB |
+| 2026-12-24 | Die API läuft über CloudFront unter `/api` | eigene Adresse für die API | eine Herkunft: CSP und CORS bleiben einfach |
+| 2026-12-24 | Die Analyse löscht das Foto direkt nach dem Lesen; die Lifecycle-Regel bleibt als zweite Sicherung | nur Lifecycle nach einem Tag | nach der Analyse braucht niemand das Foto |
+| 2026-12-24 | Beim Neuladen des Abfall-ABC stoppt jeder Wegfall, bis `--accept-removals` ihn bestätigt | nur anzeigen | eine still verschwundene Regel fällt sonst erst in der Messung auf |
