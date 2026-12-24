@@ -162,3 +162,112 @@ def test_unreadable_photo_ends_with_a_clear_message(monkeypatch, in_empty_folder
     monkeypatch.setattr(sys, "argv", ["minus-eins", "recognize", "kaputt.jpg"])
     with pytest.raises(SystemExit, match="Foto nicht lesbar"):
         cli.main()
+
+
+# --- fetch-waste-guide: a reload shows what changes and keeps removed rules safe ----------
+
+
+def _fetched(monkeypatch: pytest.MonkeyPatch, *waste_types: str) -> None:
+    from datetime import date as day
+
+    from minus_eins.waste_guide import WasteEntry
+
+    entries = [
+        WasteEntry(waste_type=t, disposal="Wertstoffhof", as_of=day(2026, 12, 24))
+        for t in waste_types
+    ]
+    monkeypatch.setattr(cli.waste_guide, "fetch", lambda url, as_of: entries)
+
+
+def _stored(folder: Path, *waste_types: str) -> Path:
+    from datetime import date as day
+
+    from minus_eins.waste_guide import WasteEntry, write_csv
+
+    target = folder / "data" / "waste-guide.csv"
+    write_csv(
+        [
+            WasteEntry(waste_type=t, disposal="Wertstoffhof", as_of=day(2026, 1, 1))
+            for t in waste_types
+        ],
+        target,
+    )
+    return target
+
+
+def _types(path: Path) -> list[str]:
+    from minus_eins.waste_guide import load_csv
+
+    return [e.waste_type for e in load_csv(path)]
+
+
+def test_first_download_is_stored(monkeypatch, in_empty_folder, capsys):
+    _fetched(monkeypatch, "Akku", "Laub")
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "fetch-waste-guide"])
+    cli.main()
+    assert _types(in_empty_folder / "data" / "waste-guide.csv") == ["Akku", "Laub"]
+    assert "2 Einträge" in capsys.readouterr().out
+
+
+def test_reload_with_new_entries_shows_them_and_keeps_the_old_copy(
+    monkeypatch, in_empty_folder, capsys
+):
+    target = _stored(in_empty_folder, "Akku")
+    _fetched(monkeypatch, "Akku", "Laub")
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "fetch-waste-guide"])
+    cli.main()
+    assert "Neu (1): Laub" in capsys.readouterr().out
+    assert _types(target) == ["Akku", "Laub"]
+    assert _types(target.with_name("waste-guide.previous.csv")) == ["Akku"]
+
+
+def test_reload_that_removes_a_rule_stops_without_replacing(monkeypatch, in_empty_folder, capsys):
+    target = _stored(in_empty_folder, "Akku", "Laub")
+    _fetched(monkeypatch, "Laub")
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "fetch-waste-guide"])
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+    assert "--accept-removals" in str(stop.value)
+    assert "Entfernt (1): Akku" in capsys.readouterr().out
+    assert _types(target) == ["Akku", "Laub"]  # unchanged
+    assert _types(target.with_name("waste-guide.new.csv")) == ["Laub"]  # for a look
+
+
+def test_removals_go_through_only_when_accepted(monkeypatch, in_empty_folder):
+    target = _stored(in_empty_folder, "Akku", "Laub")
+    _fetched(monkeypatch, "Laub")
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "fetch-waste-guide", "--accept-removals"])
+    cli.main()
+    assert _types(target) == ["Laub"]
+    assert not target.with_name("waste-guide.new.csv").exists()
+
+
+def test_search_report_shows_thresholds(capsys, tmp_path):
+    from minus_eins.search_eval import Hit, SearchCase, evaluate_search
+
+    cases = [
+        SearchCase(query="Toaster", expected=["Elektro"]),
+        SearchCase(query="Uran", expected=[]),
+    ]
+    answers = {
+        "Toaster": [Hit(waste_type="Elektro", score=0.8)],
+        "Uran": [Hit(waste_type="X", score=0.35)],
+    }
+    report = evaluate_search(cases, lambda q: answers[q])
+    cli._print_search_report(report, tmp_path / "r.json")
+    out = capsys.readouterr().out
+    assert "Richtig unter den ersten 5: 1 von 1" in out
+    assert "    0.00    1 von 1    0 von 1" in out
+    assert "    0.40    1 von 1    1 von 1" in out
+
+
+def test_evaluate_search_needs_the_knowledge_base_id(monkeypatch, in_empty_folder):
+    (in_empty_folder / "testset").mkdir()
+    (in_empty_folder / "testset" / "search-cases.csv").write_text(
+        "query;expected\nToaster;Elektro\n"
+    )
+    monkeypatch.setenv("AWS_REGION", "eu-central-1")
+    monkeypatch.delenv("KNOWLEDGE_BASE_ID", raising=False)
+    monkeypatch.setattr(sys, "argv", ["minus-eins", "evaluate-search"])
+    with pytest.raises(SystemExit, match="KNOWLEDGE_BASE_ID"):
+        cli.main()
