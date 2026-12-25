@@ -114,7 +114,7 @@ def s() -> Setup:
 def test_photo_is_checked_stored_and_deleted(s):
     s.run()
     assert s.job.status == AnalysisStatus.DONE
-    assert s.job.analysis.check.status == Status.APPROVAL_POSSIBLE  # type: ignore[union-attr]
+    assert s.job.analysis.check.status == Status.APPROVAL_POSSIBLE
     assert s.s3.deleted == [photo_key(OWNER, UPLOAD)]
 
 
@@ -134,7 +134,7 @@ def test_description_goes_to_the_model_as_text(monkeypatch):
 def test_citation_that_search_did_not_return_ends_as_referral(s):
     s.proposed = bulky(["Laub"])
     s.run()
-    assert s.job.analysis.check.rule == "citation_not_retrieved"  # type: ignore[union-attr]
+    assert s.job.analysis.check.rule == "citation_not_retrieved"
 
 
 def test_a_finished_job_is_not_analysed_again():
@@ -157,7 +157,8 @@ def test_malformed_event_does_nothing(s, event):
         (RecognitionFailed("ungültig"), "recognition_failed", True),
         (client_error("ThrottlingException"), "model_busy", True),
         (ReadTimeoutError(endpoint_url="https://bedrock.invalid"), "model_busy", True),
-        (client_error("AccessDeniedException"), "internal", False),
+        (client_error("AccessDeniedException"), "paused", False),  # the budget's Bedrock deny
+        (client_error("ValidationException"), "internal", False),
         (RuntimeError("Fehler im Code"), "internal", False),
     ],
 )
@@ -165,26 +166,26 @@ def test_errors_end_the_job_with_a_code_the_app_understands(s, error, code, retr
     s.recognizer.result = error
     s.run()
     assert s.job.status == AnalysisStatus.FAILED
-    assert (s.job.error.code, s.job.error.retryable) == (code, retryable)  # type: ignore[union-attr]
+    assert (s.job.error.code, s.job.error.retryable) == (code, retryable)
 
 
 def test_missing_photo(s):
     s.s3.objects.clear()
     s.run()
-    assert s.job.error.code == "photo_missing"  # type: ignore[union-attr]
+    assert s.job.error.code == "photo_missing"
 
 
 def test_unreadable_photo_is_deleted_all_the_same(s):
     s.s3.objects[photo_key(OWNER, UPLOAD)] = b"kein Bild"
     s.run()
-    assert s.job.error.code == "photo_unreadable"  # type: ignore[union-attr]
+    assert s.job.error.code == "photo_unreadable"
     assert s.s3.deleted == [photo_key(OWNER, UPLOAD)]
 
 
 def test_outdated_guide_stops_before_the_model_is_called(s):
     s.guide_error = GuideOutdated("alt")
     s.run()
-    assert s.job.error.code == "guide_outdated"  # type: ignore[union-attr]
+    assert s.job.error.code == "guide_outdated"
     assert s.recognizer.photos == []
 
 

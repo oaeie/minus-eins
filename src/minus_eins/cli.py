@@ -94,6 +94,10 @@ def _release_brake() -> None:
         boto3.client("budgets", region_name="us-east-1"),
         boto3.client("cloudwatch", region_name=region),
         account,
+        # Same value the stack was deployed with: set back instead of removed.
+        reserved=int(os.environ["RESERVED_CONCURRENCY"])
+        if os.environ.get("RESERVED_CONCURRENCY")
+        else None,
     )
     print("\n".join(done.lines))
 

@@ -50,6 +50,10 @@ export function userMessage(error: unknown): string {
   if (error instanceof AnalysisInterrupted) {
     return 'Die Antwort ist nicht angekommen. „Nochmal versuchen“ fragt erneut nach, ohne neues Foto.'
   }
+  // The cost brake stopped the analysis (see src/minus_eins/api.py, PAUSED).
+  if (error instanceof AnalysisFailed && error.code === 'paused') {
+    return 'Die Analyse ist gerade pausiert, weil die Kostengrenze erreicht ist. Bitte später nochmal versuchen.'
+  }
   const busy =
     (error instanceof BackendError && (error.status === 429 || error.status === 503)) ||
     (error instanceof AnalysisFailed && error.retryable)

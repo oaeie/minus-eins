@@ -163,7 +163,7 @@ def test_approval_where_check_allowed_it(s, status):
     job_id = s.done_job(status)
     response = s.call("POST /api/decision", {"id": job_id, "approved": True})
     assert response["statusCode"] == 204
-    assert s.jobs.get(OWNER, job_id).approved is True  # type: ignore[union-attr]
+    assert s.jobs.get(OWNER, job_id).approved is True
 
 
 @pytest.mark.parametrize("status", [Status.REFERRAL, Status.NEW_PHOTO])
@@ -171,7 +171,7 @@ def test_approval_of_a_referral_is_refused_whatever_the_app_sends(s, status):
     job_id = s.done_job(status)
     response = s.call("POST /api/decision", {"id": job_id, "approved": True})
     assert (response["statusCode"], body(response)["code"]) == (409, "not_approvable")
-    assert s.jobs.get(OWNER, job_id).approved is None  # type: ignore[union-attr]
+    assert s.jobs.get(OWNER, job_id).approved is None
 
 
 def test_discard_is_always_possible(s):
@@ -198,4 +198,4 @@ def test_decision_on_a_job_of_another_user_is_not_found(s):
     job_id = s.done_job(Status.APPROVAL_POSSIBLE, owner=OTHER)
     response = s.call("POST /api/decision", {"id": job_id, "approved": True})
     assert response["statusCode"] == 404
-    assert s.jobs.get(OTHER, job_id).approved is None  # type: ignore[union-attr]
+    assert s.jobs.get(OTHER, job_id).approved is None

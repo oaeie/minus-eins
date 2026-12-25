@@ -24,6 +24,7 @@ dev = [
 ]
 infra = [
     "aws-cdk-lib>=2.279.0",
+    "cdk-nag>=3.1.0",
     "constructs>=10.8.1",
 ]
 
@@ -48,9 +49,11 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["infra"]  # infra/ is no package: app.py, stack.py and parts/ import each other
 
 [tool.pyright]
 include = ["src", "tests", "infra"]
 extraPaths = ["infra"]
 pythonVersion = "3.14"
 typeCheckingMode = "standard"
+reportUnnecessaryTypeIgnoreComment = "error"

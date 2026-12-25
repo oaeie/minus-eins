@@ -14,7 +14,7 @@ from typing import Any, Protocol
 from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError
 
 from minus_eins.agent.session import Outcome
-from minus_eins.api import Analysis, ApiError
+from minus_eins.api import PAUSED, Analysis, ApiError
 from minus_eins.aws_errors import BUSY_ERRORS
 from minus_eins.backend import telemetry
 from minus_eins.backend.jobs import Conflict, Job, JobStore
@@ -64,7 +64,11 @@ def _failure(error: Exception) -> ApiError:
     if isinstance(error, ReadTimeoutError | ConnectTimeoutError):
         return ApiError(code="model_busy", retryable=True)
     if isinstance(error, ClientError):
-        busy = error.response.get("Error", {}).get("Code") in BUSY_ERRORS
+        error_code = error.response.get("Error", {}).get("Code")
+        if error_code == "AccessDeniedException":
+            # The budget's Bedrock deny (cost brake): no use trying again before a release.
+            return ApiError(code=PAUSED, retryable=False)
+        busy = error_code in BUSY_ERRORS
         return ApiError(code="model_busy" if busy else "internal", retryable=busy)
     return ApiError(code="internal", retryable=False)
 

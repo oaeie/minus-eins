@@ -119,6 +119,20 @@ def test_other_crash_is_not_retryable():
     assert jobs.get(OWNER, JOB).error.code == "internal"  # type: ignore[union-attr]
 
 
+def test_an_event_the_brake_dropped_ends_the_job_as_paused():
+    """Reserved concurrency 0: Lambda never ran the function, so there is no response."""
+    jobs = MemoryJobStore()
+    created(jobs)
+    dropped = {
+        k: v for k, v in record("").items() if k not in ("responseContext", "responsePayload")
+    }
+    failure.handle(jobs, {**dropped, "requestContext": {"condition": "EventAgeExceeded"}})
+    assert (jobs.get(OWNER, JOB).error.code, jobs.get(OWNER, JOB).error.retryable) == (  # type: ignore[union-attr]
+        "paused",
+        False,
+    )
+
+
 def test_failure_after_success_changes_nothing():
     jobs = MemoryJobStore()
     created(jobs)

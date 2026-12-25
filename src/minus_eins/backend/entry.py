@@ -35,6 +35,10 @@ BEDROCK_CONFIG = Config(
     read_timeout=BEDROCK_READ_TIMEOUT_S,
     retries={"mode": "standard", "max_attempts": BEDROCK_MAX_ATTEMPTS},
 )
+# Presigned POST to the regional host (bucket.s3.<region>.amazonaws.com), the one CSP and CORS
+# of infra/parts/storage.py name. botocore's default is the global host, which the browser
+# would block, and which answers outside us-east-1 with a redirect.
+S3_CONFIG = Config(s3={"addressing_style": "virtual"})
 
 
 class Settings:
@@ -87,7 +91,8 @@ def build_api(env: Mapping[str, str], client: ClientFactory) -> http_api.Api:
             client("dynamodb", region_name=settings.region), settings.need("TABLE_NAME")
         ),
         photos=PhotoBucket(
-            client("s3", region_name=settings.region), settings.need("PHOTO_BUCKET")
+            client("s3", region_name=settings.region, config=S3_CONFIG),
+            settings.need("PHOTO_BUCKET"),
         ),
         start_analysis=start,
     )
@@ -139,7 +144,9 @@ def build_worker(
     )
     return worker.Worker(
         jobs=DynamoJobStore(client("dynamodb", region_name=region), settings.need("TABLE_NAME")),
-        photos=PhotoBucket(client("s3", region_name=region), settings.need("PHOTO_BUCKET")),
+        photos=PhotoBucket(
+            client("s3", region_name=region, config=S3_CONFIG), settings.need("PHOTO_BUCKET")
+        ),
         recognizer=BedrockRecognizer(runtime, settings.model_id),
         propose=make_proposer(
             model, search, CsvCollectionPoints(Path(settings.need("POINTS_PATH"))), guard

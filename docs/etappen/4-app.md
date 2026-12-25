@@ -33,15 +33,22 @@
 1. `uv run minus-eins fetch-waste-guide` und `uv run minus-eins documents`
 2. `data/collection-points.csv` aus den Seiten der Stadt füllen, Spalten `name;route;address;opening_hours;as_of`
 3. `infra/build-lambda.sh`
-4. In `.env`: `AWS_REGION`, `MODEL_ID` und **Pflicht** `ALERT_EMAIL` für die Alarme. Ohne Mail bricht `cdk` ab.
+4. In `.env`: `AWS_REGION`, `MODEL_ID` und **Pflicht** `ALERT_EMAIL` sowie `PRICE_INPUT`/`PRICE_OUTPUT` (aktuelle Preise, über aws-knowledge prüfen) für die Alarme. Ohne sie bricht `cdk` ab. Jede Synthese prüft den Stack mit cdk-nag; was bewusst abweicht, steht mit Grund in `infra/checks.py`.
 5. Einmal pro Konto und Region, in `infra/`: `npm ci`, dann `npx cdk bootstrap`. Legt den Stack `CDKToolkit` an (S3-Bucket für das Lambda-Paket, IAM-Rollen für den Deploy), im Leerlauf fast 0 $.
 6. `npx cdk diff`, danach `npx cdk deploy`. Bei neuen IAM-Rechten fragt CDK nach (`requireApproval: broadening`). Schlägt etwas fehl, rollt CloudFormation selbst zurück.
 7. Die Bestätigungsmail von AWS Notifications anklicken, sonst kommen keine Alarme an.
 8. Dokumente nach `DocumentsBucket` kopieren und `aws bedrock-agent start-ingestion-job` mit `KnowledgeBaseId` und `DataSourceId` aus den Outputs von `cdk deploy`
 9. Den einen Nutzer anlegen: `aws cognito-idp admin-create-user`
+10. App hochladen: `aws s3 sync app/dist s3://<AppBucket> --delete`, danach `index.html` noch einmal mit `--cache-control no-cache`, sonst liefert CloudFront bis zu 24 h die alte Fassung.
+11. Einmal eine Analyse als Rauchtest. Kommt `AccessDenied` mit einem `project/…` in der Meldung (Bedrock Projects, noch Vorschau), fehlt der Analyse-Rolle das Recht auf das Standardprojekt.
 
-**Abbauen:** `npx cdk destroy`. Volle Buckets bleiben dabei stehen (keine Hilfs-Lambda zum Leeren), also vorher leeren: `aws s3 rm s3://<BUCKET> --recursive`.
+**Abbauen:**
 
-**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Das Budget sperrt in Stufen (100, 200, 300 %, einstellbar mit `BRAKE_STEPS` in `.env`). Der Befehl hebt nur die ausgelösten Stufen auf und nennt die nächste. Eine aufgehobene Stufe greift im selben Monat nicht noch einmal. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst.
+1. War die Bremse gezogen: erst `uv run minus-eins release-brake`. Hängt die Bedrock-Sperre noch an der Analyse-Rolle, scheitert das Löschen von Rolle und Policy.
+2. Volle Buckets leeren, CDK hat keine Hilfs-Lambda dafür: `aws s3 rm s3://<BUCKET> --recursive` für `DocumentsBucket`, `AppBucket`, `PhotosBucket`.
+3. `npx cdk destroy`
+4. Alte Lambda-Pakete im Bootstrap-Bucket räumt `npx cdk gc` weg (jedes Deploy mit neuem Code legt eins ab, ~47 MB).
+
+**Wenn die Bremse gezogen wurde:** Ursache in der Alarm-Mail und den Logs ansehen, dann `uv run minus-eins release-brake`. Der Befehl hebt die Concurrency 0 auf, kehrt die Bedrock-Sperre des Budgets um und setzt Alarme, die noch auf ALARM stehen, auf OK, damit sie wieder auslösen können. Das Budget sperrt in Stufen (100, 200, 300 %, einstellbar mit `BRAKE_STEPS` in `.env`). Der Befehl hebt nur die ausgelösten Stufen auf und nennt die nächste. Eine aufgehobene Stufe greift im selben Monat nicht noch einmal. Die Budget-Sperre fällt sonst spätestens zum Monatsanfang weg, die Concurrency nie von selbst. Mit `RESERVED_CONCURRENCY` in `.env` setzt der Befehl diesen Wert wieder statt die Reservierung zu löschen. Analysen, die beim Bremsen schon laufen, enden innerhalb des Lambda-Timeouts; neue Aufträge zeigt die App als „pausiert (Kostengrenze)“.
 
 **Offene Frage:** Was passiert, wenn Bedrock gerade drosselt?
