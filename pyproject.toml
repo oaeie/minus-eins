@@ -2,13 +2,14 @@
 name = "minus-eins"
 version = "0.1.0"
 description = "Jeden Tag ein Gegenstand weniger"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "boto3[crt]>=1.40",
     "pillow>=11",
     "pillow-heif>=1.0",
     "pydantic>=2.10",
     "python-dotenv>=1.0",
+    "strands-agents>=1.70.0",
 ]
 
 [project.scripts]
@@ -21,6 +22,11 @@ dev = [
     "ruff>=0.9",
     "zizmor>=1.33.1",
 ]
+infra = [
+    "aws-cdk-lib>=2.279.0",
+    "cdk-nag>=3.1.0",
+    "constructs>=10.8.1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -32,6 +38,8 @@ packages = ["src/minus_eins"]
 [tool.uv]
 # Ignores releases younger than a week: a hijacked package is usually found and pulled by then.
 exclude-newer = "7 days"
+# `uv sync` installs the CDK library too, so the infrastructure tests run everywhere.
+default-groups = ["dev", "infra"]
 
 [tool.ruff]
 line-length = 100
@@ -41,8 +49,11 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["infra"]  # infra/ is no package: app.py, stack.py and parts/ import each other
 
 [tool.pyright]
-include = ["src", "tests"]
-pythonVersion = "3.12"
+include = ["src", "tests", "infra"]
+extraPaths = ["infra"]
+pythonVersion = "3.14"
 typeCheckingMode = "standard"
+reportUnnecessaryTypeIgnoreComment = "error"

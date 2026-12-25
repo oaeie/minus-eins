@@ -61,6 +61,10 @@ class Analysis(BaseModel):
     check: CheckResult
 
 
+# The cost brake stopped the analysis; the app names the cost limit (app/src/errors.ts).
+PAUSED = "paused"
+
+
 class ApiError(BaseModel):
     """`retryable`: the same request may succeed later (busy, timeout), so the app offers it."""
 

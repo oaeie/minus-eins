@@ -13,17 +13,20 @@ Demo-App für Amazon Bedrock (Bilderkennung, RAG, Agent, Guardrails) am Beispiel
 - `uv run ruff check .` und `uv run ruff format .`
 - `uv run minus-eins recognize <foto>`: ein Foto, ruft Bedrock auf
 - `uv run minus-eins evaluate`: ganzes Testset, ruft Bedrock einmal pro Foto auf
+- `uv run minus-eins evaluate-search`: Suchfälle gegen die Knowledge Base, ruft Bedrock auf
+- `uv run minus-eins release-brake`: Kostenbremse lösen, ruft AWS auf
+- `infra/build-lambda.sh`, dann in `infra/`: `npx cdk diff`: Lambda-Paket bauen, Änderungen an AWS ansehen (`npx cdk deploy` kostet Geld)
 
 ## Regeln
 
 - Eine Etappe gilt erst als abgeschlossen, wenn „Fertig, wenn“ erfüllt ist. Was nicht von ihrem Ergebnis abhängt und kein AWS braucht, darf aus späteren Etappen vorgezogen werden.
 - Punkte unter „Entscheiden und abnehmen“ nicht allein entscheiden. Optionen mit Empfehlung nennen, dann die Entscheidung abwarten.
-- Python 3.12+, Typannotationen überall. Code auf Englisch: Bezeichner, Kommentare, Tests, Enum-Werte, CSV-Spalten, Befehle. Deutsch bleiben Texte für Nutzer, Prompt-Texte, Doku, Commit-Nachrichten und die Texte aus dem Abfall-ABC.
+- Python 3.14 (lokal, CI und Lambda), Typannotationen überall. Code auf Englisch: Bezeichner, Kommentare, Tests, Enum-Werte, CSV-Spalten, Befehle. Deutsch bleiben Texte für Nutzer, Prompt-Texte, Doku, Commit-Nachrichten und die Texte aus dem Abfall-ABC.
 - Tests rufen nie AWS auf. Der Bedrock-Client wird als Parameter übergeben und im Test ersetzt.
 - Modell-ID, Region und Preise kommen aus `.env`, nie aus dem Code.
 - Nach jeder Änderung an Prompt, Schema oder Modell: `evaluate` laufen lassen (Skill `/messen`) und vorher/nachher vergleichen.
 - Testfälle nie anpassen, damit ein Ergebnis besser aussieht.
-- AWS-Ressourcen nur über Pulumi anlegen, ab Etappe 2. Vorher sagen, was sie im Leerlauf kosten.
+- AWS-Ressourcen nur über CDK (Python, `infra/stack.py`) anlegen, ab Etappe 2. Vorher sagen, was sie im Leerlauf kosten.
 - AWS-Fakten (Modellfunktionen, Regionen, Preise, Limits) über den MCP-Server `aws-knowledge` prüfen, nicht aus dem Gedächtnis.
 
 ## Dieses Repo ist öffentlich

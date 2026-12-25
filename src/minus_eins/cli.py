@@ -1,5 +1,5 @@
-"""Command line: `minus-eins recognize <photo>`, `evaluate`, `fetch-waste-guide`, `documents`,
-`schema`.
+"""Command line: `minus-eins recognize <photo>`, `evaluate`, `evaluate-search`,
+`fetch-waste-guide`, `documents`, `schema`.
 
 Output is German, because the app is for German users.
 """
@@ -15,8 +15,10 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 
-from minus_eins import documents, waste_guide
+from minus_eins import documents, rules, search_eval, waste_guide
 from minus_eins.api import write_schema
+from minus_eins.aws_errors import BUSY_ERRORS
+from minus_eins.backend import brake
 from minus_eins.evaluate import Report, evaluate, load_cases
 from minus_eins.image import PhotoUnreadable, prepare_photo
 from minus_eins.recognize import PROMPT_VERSION, RecognitionFailed, recognize
@@ -28,15 +30,7 @@ DATA = Path("data")
 # Errors that concern one photo or a busy moment: recorded per case, the run goes on.
 # Everything else ends the run, because every case would fail the same way: no rights, no
 # credentials, or a ValidationException (wrong model ID, rejected schema).
-PER_CASE_ERRORS = frozenset(
-    {
-        "ThrottlingException",
-        "ModelTimeoutException",
-        "ModelErrorException",
-        "ServiceUnavailableException",
-        "InternalServerException",
-    }
-)
+PER_CASE_ERRORS = BUSY_ERRORS
 APP_SCHEMA = Path("app/src/api/schema.json")
 
 
@@ -47,18 +41,33 @@ def main() -> None:
     photo = commands.add_parser("recognize", help="ein Foto erkennen (ruft Bedrock auf)")
     photo.add_argument("path", type=Path)
     commands.add_parser("evaluate", help="ganzes Testset auswerten (ruft Bedrock auf)")
-    commands.add_parser("fetch-waste-guide", help="Abfall-ABC der Stadt laden, nach data/")
+    commands.add_parser(
+        "evaluate-search", help="Suchfälle gegen die Knowledge Base (ruft Bedrock auf)"
+    )
+    guide = commands.add_parser("fetch-waste-guide", help="Abfall-ABC der Stadt laden, nach data/")
+    guide.add_argument(
+        "--accept-removals",
+        action="store_true",
+        help="auch speichern, wenn Einträge weggefallen sind",
+    )
     commands.add_parser("documents", help="ein Dokument pro Eintrag, nach data/documents/")
     commands.add_parser("schema", help="API-Schema für die App schreiben")
+    commands.add_parser(
+        "release-brake", help="Kostenbremse lösen und Alarme wieder scharf schalten (AWS)"
+    )
     args = parser.parse_args()
 
     try:
         if args.command == "recognize":
             _recognize(args.path)
         elif args.command == "fetch-waste-guide":
-            _fetch_waste_guide()
+            _fetch_waste_guide(args.accept_removals)
         elif args.command == "documents":
             _documents()
+        elif args.command == "evaluate-search":
+            _evaluate_search()
+        elif args.command == "release-brake":
+            _release_brake()
         elif args.command == "schema":
             write_schema(APP_SCHEMA)
             print(f"Geschrieben: {APP_SCHEMA}. Danach in app/: npm run types")
@@ -74,12 +83,45 @@ def main() -> None:
         sys.exit(f"AWS-Fehler: {error}\nProfil, Region und Rechte prüfen (README).")
 
 
-def _fetch_waste_guide() -> None:
+def _release_brake() -> None:
+    region = os.environ.get("AWS_REGION")
+    if not region:
+        sys.exit("AWS_REGION fehlt in .env.")
+    account = boto3.client("sts", region_name=region).get_caller_identity()["Account"]
+    done = brake.release(
+        boto3.client("lambda", region_name=region),
+        # Budgets is a global service with its endpoint in us-east-1.
+        boto3.client("budgets", region_name="us-east-1"),
+        boto3.client("cloudwatch", region_name=region),
+        account,
+        # Same value the stack was deployed with: set back instead of removed.
+        reserved=int(os.environ["RESERVED_CONCURRENCY"])
+        if os.environ.get("RESERVED_CONCURRENCY")
+        else None,
+    )
+    print("\n".join(done.lines))
+
+
+def _fetch_waste_guide(accept_removals: bool = False) -> None:
     entries = waste_guide.fetch(waste_guide.SOURCE, date.today())
     if not entries:
         sys.exit("Keine Einträge gefunden. Hat sich der Aufbau der Seite geändert?")
     target = DATA / "waste-guide.csv"
+    fresh = target.with_name("waste-guide.new.csv")
+    if target.exists():
+        changes = waste_guide.compare(waste_guide.load_csv(target), entries)
+        print(changes.summary())
+        # A rule that silently disappears would turn a safe answer into a referral at best,
+        # or let the model cite from memory. So a removal needs a person to look first.
+        if changes.removed and not accept_removals:
+            waste_guide.write_csv(entries, fresh)
+            sys.exit(
+                f"Nicht übernommen, weil Einträge fehlen. Neuer Stand zum Ansehen: {fresh}\n"
+                "Passt alles: noch einmal mit --accept-removals."
+            )
+        target.replace(target.with_name("waste-guide.previous.csv"))
     waste_guide.write_csv(entries, target)
+    fresh.unlink(missing_ok=True)
     print(f"{len(entries)} Einträge gespeichert: {target}")
 
 
@@ -143,6 +185,52 @@ def _evaluate() -> None:
     target = RESULTS / f"{datetime.now():%Y-%m-%d_%H%M%S}.json"
     target.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     _print_report(report, target)
+
+
+# Candidates for the score threshold below which the app refers (stage 2, to be decided).
+SCORE_THRESHOLDS = [0.0, 0.3, 0.4, 0.5, 0.6, 0.7]
+
+
+def _evaluate_search() -> None:
+    cases = search_eval.load_search_cases(TESTSET / "search-cases.csv")
+    if not cases:
+        sys.exit("testset/search-cases.csv ist leer. Format: testset/search-cases-example.csv")
+    knowledge_base_id = os.environ.get("KNOWLEDGE_BASE_ID")
+    region = os.environ.get("AWS_REGION")
+    if not knowledge_base_id or not region:
+        sys.exit("KNOWLEDGE_BASE_ID oder AWS_REGION fehlt in .env.")
+    config = Config(retries={"mode": "standard", "max_attempts": 4})
+    client = boto3.client("bedrock-agent-runtime", region_name=region, config=config)
+
+    def search(query: str) -> list[search_eval.Hit]:
+        found = rules.find_rules(client, knowledge_base_id, query)
+        return [search_eval.Hit(waste_type=h.waste_type, score=h.score) for h in found]
+
+    report = search_eval.evaluate_search(cases, search)
+    RESULTS.mkdir(exist_ok=True)
+    target = RESULTS / f"search_{datetime.now():%Y-%m-%d_%H%M%S}.json"
+    target.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    _print_search_report(report, target)
+
+
+def _print_search_report(report: search_eval.SearchReport, target: Path) -> None:
+    for r in report.results:
+        if r.case.negative:
+            mark = "ok    " if r.rejected else "FALSCH"
+            print(f"{mark} {r.case.query}: keine Regel erwartet")
+        else:
+            mark = "ok    " if r.rank else "FALSCH"
+            print(f"{mark} {r.case.query}: Rang {r.rank or '–'}")
+    positives, negatives = len(report.positives), len(report.negatives)
+    print(f"\nRichtig unter den ersten {report.k}: {report.correct} von {positives}")
+    print(f"MRR:                    {report.mrr:.2f}")
+    print("\nSchwelle  Treffer  Negativ abgelehnt")
+    for row in search_eval.thresholds(report, SCORE_THRESHOLDS):
+        print(
+            f"{row.min_score:8.2f}  {row.correct:>3} von {positives}"
+            f"  {row.rejected_negatives:>3} von {negatives}"
+        )
+    print(f"Gespeichert:            {target}")
 
 
 def _print_report(report: Report, target: Path) -> None:

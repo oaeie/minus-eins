@@ -3,7 +3,14 @@ from datetime import date
 
 import pytest
 
-from minus_eins.waste_guide import WasteEntry, ensure_current, fetch, parse_entries, write_csv
+from minus_eins.waste_guide import (
+    WasteEntry,
+    compare,
+    ensure_current,
+    fetch,
+    parse_entries,
+    write_csv,
+)
 
 # Made-up entries in the structure of the real page. No content of the city in the repo.
 PAGE = """
@@ -146,3 +153,37 @@ def test_load_guide_refuses_old_data(tmp_path):
     with pytest.raises(ValueError, match="älter"):
         load_guide(path, today=date(2026, 12, 24))
     assert set(load_guide(path, today=date(2025, 6, 1))) == {"Laub"}
+
+
+# --- Reloading: no rule may disappear unnoticed ------------------------------------------------
+
+
+def entry(waste_type: str, disposal: str, as_of: date = AS_OF) -> WasteEntry:
+    return WasteEntry(waste_type=waste_type, disposal=disposal, as_of=as_of)
+
+
+def test_compare_finds_added_removed_and_changed():
+    old = [entry("Laub", "Biotonne"), entry("Akku", "Wertstoffhof"), entry("Glas", "Container")]
+    new = [entry("Laub", "Biotonne"), entry("Akku", "Wertstoffhof, Handel"), entry("Neu", "X")]
+    changes = compare(old, new)
+    assert changes.added == ["Neu"]
+    assert changes.removed == ["Glas"]
+    assert changes.changed == [("Akku", "Wertstoffhof", "Wertstoffhof, Handel")]
+    assert (changes.old_count, changes.new_count) == (3, 3)
+
+
+def test_a_new_date_alone_is_no_change():
+    old = [entry("Laub", "Biotonne", date(2026, 1, 1))]
+    new = [entry("Laub", "Biotonne", date(2026, 12, 1))]
+    assert compare(old, new).is_empty
+
+
+def test_only_whitespace_in_the_text_is_no_change():
+    assert compare([entry("Laub", "Bio  tonne")], [entry("Laub", "Bio tonne")]).is_empty
+
+
+def test_summary_names_every_removed_rule():
+    changes = compare([entry("Akku", "Wertstoffhof"), entry("Laub", "Biotonne")], [])
+    text = changes.summary()
+    assert "2 → 0 Einträge" in text
+    assert "Entfernt (2): Akku, Laub" in text

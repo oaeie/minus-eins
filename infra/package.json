@@ -1,0 +1,8 @@
+{
+  "name": "minus-eins-infra",
+  "private": true,
+  "description": "Only the CDK command line (npx cdk \u2026); the stack itself is Python (stack.py).",
+  "devDependencies": {
+    "aws-cdk": "2.1151.0"
+  }
+}

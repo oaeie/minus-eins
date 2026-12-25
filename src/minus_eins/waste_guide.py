@@ -8,6 +8,7 @@ The page content is plain text: it is stored, never read as an instruction.
 import csv
 import urllib.request
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -146,3 +147,51 @@ def write_csv(entries: list[WasteEntry], target: Path) -> None:
         writer.writeheader()
         for entry in entries:
             writer.writerow(entry.model_dump(mode="json"))
+
+
+@dataclass
+class GuideChanges:
+    """What a reload changes against the last stored guide. Shown before anything is replaced."""
+
+    old_count: int
+    new_count: int
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    changed: list[tuple[str, str, str]] = field(default_factory=list)  # type, old, new
+
+    @property
+    def is_empty(self) -> bool:
+        return not (self.added or self.removed or self.changed)
+
+    def summary(self) -> str:
+        lines = [f"Abfall-ABC: {self.old_count} → {self.new_count} Einträge"]
+        if self.removed:
+            lines.append(f"Entfernt ({len(self.removed)}): {', '.join(self.removed)}")
+        if self.added:
+            lines.append(f"Neu ({len(self.added)}): {', '.join(self.added)}")
+        for waste_type, old, new in self.changed:
+            lines.append(f"Geändert: {waste_type}: „{old}“ → „{new}“")
+        if self.is_empty:
+            lines.append("Keine inhaltlichen Änderungen.")
+        return "\n".join(lines)
+
+
+def _same_text(a: str, b: str) -> bool:
+    return a.split() == b.split()
+
+
+def compare(old: list[WasteEntry], new: list[WasteEntry]) -> GuideChanges:
+    """Compares by waste type. The date is left out: it changes with every download."""
+    before = {e.waste_type: e.disposal for e in old}
+    after = {e.waste_type: e.disposal for e in new}
+    return GuideChanges(
+        old_count=len(old),
+        new_count=len(new),
+        added=sorted(after.keys() - before.keys()),
+        removed=sorted(before.keys() - after.keys()),
+        changed=[
+            (t, before[t], after[t])
+            for t in sorted(before.keys() & after.keys())
+            if not _same_text(before[t], after[t])
+        ],
+    )

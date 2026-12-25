@@ -17,6 +17,10 @@ describe('userMessage', () => {
     expect(userMessage(new AnalysisFailed('Throttling', true))).toMatch(/viel los/)
   })
 
+  it('a paused analysis names the cost limit, not an error', () => {
+    expect(userMessage(new AnalysisFailed('paused', false))).toMatch(/Kostengrenze/)
+  })
+
   it('a final failed analysis gets the general message', () => {
     expect(userMessage(new AnalysisFailed('Validation', false))).toMatch(/schiefgegangen/)
   })
